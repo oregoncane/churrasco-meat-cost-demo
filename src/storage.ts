@@ -74,8 +74,17 @@ export function loadState(): AppState {
         ? samplePostedInvoices()
         : [];
     const config = sanitizeConfig(p.config);
+    const defaults = defaultConfig();
+    const prices = !hadInvoicesKey && invoices.length
+      ? Object.fromEntries(Object.keys(config.prices).map((id) => {
+          const latest = latestPricesFromInvoices(invoices, defaults.prices)[id];
+          // Only fill in the sample invoice price when the user has not already typed a different $/lb.
+          const next = latest != null && config.prices[id] === defaults.prices[id] ? latest : config.prices[id];
+          return [id, next];
+        }))
+      : config.prices;
     return {
-      config: hadInvoicesKey ? config : { ...config, prices: latestPricesFromInvoices(invoices, config.prices) },
+      config: { ...config, prices },
       records,
       defaultBudget: db && (db.mode === "pct" || db.mode === "dollars" || db.mode === "perGuest") && numOrNull(db.value) !== null ? { mode: db.mode, value: db.value } : null,
       invoices,
