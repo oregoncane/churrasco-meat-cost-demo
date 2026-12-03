@@ -159,6 +159,27 @@ export function Table({ head, rows, foot, min = "720px", align }: { head: ReactN
 }
 
 /** Simple SVG charts: bars or a line, with an optional second (reference) line. */
+export function Sparkline({ values, width = 72, height = 22, label }: { values: number[]; width?: number; height?: number; label: string }) {
+  if (values.length === 0) return null;
+  const lo = Math.min(...values);
+  const hi = Math.max(...values);
+  const span = hi - lo || 1;
+  const pad = 2;
+  const x = (i: number) => pad + (values.length === 1 ? (width - pad * 2) / 2 : ((width - pad * 2) * i) / (values.length - 1));
+  const y = (v: number) => pad + (height - pad * 2) * (1 - (v - lo) / span);
+  const d = values.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  const last = values[values.length - 1];
+  const first = values[0];
+  const tone = last > first + span * 0.02 ? "stroke-amber-600" : last < first - span * 0.02 ? "stroke-emerald-600" : "stroke-zinc-500";
+  const fill = tone.replace("stroke-", "fill-");
+  return (
+    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label} className="inline-block align-middle">
+      <path d={d} fill="none" strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round" className={tone} />
+      <circle cx={x(values.length - 1)} cy={y(last)} r="2" className={fill} />
+    </svg>
+  );
+}
+
 export function Chart({ title, labels, values, refValues, refLabel, format, kind = "bar", min0 = true }: { title: string; labels: string[]; values: (number | null)[]; refValues?: (number | null)[]; refLabel?: string; format: (n: number) => string; kind?: "bar" | "line"; min0?: boolean }) {
   const W = 560;
   const H = 220;

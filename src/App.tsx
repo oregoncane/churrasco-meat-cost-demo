@@ -5,11 +5,14 @@ import Plan from "./Plan";
 import Inventory, { monthView } from "./Inventory";
 import History from "./History";
 import BudgetSection from "./Budget";
+import InvoiceReceiving from "./InvoiceReceiving";
+import PriceAlerts from "./PriceAlerts";
 import PrintSheet from "./PrintSheet";
-import { usePersistentState } from "./storage";
+import { usePersistentState, withoutSample } from "./storage";
 import { btn, btnSm } from "./ui";
 import { MEATS } from "./lib/meats";
 import { sortMonths } from "./lib/calc";
+import { currentAlerts, meatName } from "./lib/invoice";
 
 const LABOR = "https://oregoncane.github.io/labor-tracker-demo/";
 const FOOD = "https://oregoncane.github.io/food-cost-demo/";
@@ -17,9 +20,11 @@ const NAV = [
   ["order-guide", "Order guide"],
   ["consumption", "Consumption"],
   ["plan", "Monthly plan"],
+  ["invoice", "Invoices"],
   ["inventory", "Inventory"],
   ["history", "History"],
   ["budget", "Budget"],
+  ["price-alerts", "Price alerts"],
 ] as const;
 
 export default function App() {
@@ -29,7 +34,9 @@ export default function App() {
   const hasSample = state.records.some((r) => r.sample);
   const { previous } = monthView(state.records, month, state.config.rodizioPrice);
   const ctx = { state, update };
+  const { warnings } = currentAlerts(state.invoices, state.config, state.records, state.config.priceAlertPct);
   return (
+
     <>
       <div className="flex min-h-screen flex-col print:hidden">
         <header className="border-b border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
@@ -50,7 +57,7 @@ export default function App() {
           <section className="mb-8 sm:mb-10">
             <h1 className="max-w-3xl text-3xl font-bold tracking-tight sm:text-5xl">Know what your rodizio meat should cost, and what it did.</h1>
             <p className="mt-4 max-w-3xl text-base text-zinc-600 sm:text-lg dark:text-zinc-400">
-              An order guide and inventory tool for a Brazilian steakhouse, focused on the {MEATS.length} meats of the rodizio. Set what share of the meat each guest eats and how much in total, enter the month&apos;s guest count, and get expected pounds, cases, cost, cost per guest and meat cost % of rodizio revenue. Then count the walk-in, compare actual usage with expected, and track it against your budget month after month.
+              An order guide and inventory tool for a Brazilian steakhouse, focused on the {MEATS.length} meats of the rodizio. Set what share of the meat each guest eats and how much in total, enter the month&apos;s guest count, and get expected pounds, cases, cost, cost per guest and meat cost % of rodizio revenue. Then count the walk-in, post a meat invoice to update purchases and prices, compare actual usage with expected, and track it against your budget month after month.
             </p>
             <nav aria-label="Sections" className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-sm font-medium">
               {NAV.map(([id, label]) => (
@@ -62,21 +69,34 @@ export default function App() {
           <div className={`mb-8 flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-sm ${hasSample ? "border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200" : "border-zinc-200 bg-white text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"}`}>
             <p>
               {hasSample ? (
-                <><strong>Sample data.</strong> The 12 months of guests, counts and budgets below are made up for a restaurant serving about 5,000 rodizio guests a month at $69.95. Prices are estimates from public sources, not invoices.</>
+                <><strong>Sample data.</strong> The 12 months of guests, counts, budgets and invoices below are made up for a restaurant serving about 5,000 rodizio guests a month at $69.95. Starting prices are estimates from public sources; the sample invoices have already updated some of them.</>
               ) : (
-                <>You are using <strong>your own data</strong>, saved in this browser only. Prices are still estimates until you enter your own.</>
+                <>You are using <strong>your own data</strong>, saved in this browser only. Prices stay as estimates until you enter your own or post an invoice.</>
               )}
               {failed ? <span className="ml-2 font-semibold text-red-700 dark:text-red-400">This browser blocked saving, so your changes will be lost when you close the page. Export the history CSV.</span> : null}
             </p>
             <div className="flex gap-2">
-              {hasSample && <button className={btn} onClick={() => update((s) => ({ ...s, records: s.records.filter((r) => !r.sample), defaultBudget: null }))}>Start with my own data</button>}
+              {hasSample && <button className={btn} onClick={() => update(withoutSample)}>Start with my own data</button>}
               <button className={btnSm} onClick={() => { if (window.confirm("Reset prices, yields, percentages and all months back to the sample?")) reset(); }}>Reset everything to the sample</button>
             </div>
           </div>
 
+
+          {warnings.length > 0 && (
+            <div role="status" className="mb-8 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+              <strong>Price alert.</strong> {warnings.length === 1 ? "One meat is" : `${warnings.length} meats are`} up {state.config.priceAlertPct}% or more from the previous invoice or the order-guide price:{" "}
+              {warnings.map((w, i) => (
+                <span key={w.meatId}>{i > 0 ? ", " : ""}{meatName(w.meatId)} ({(w.pctChange * 100).toFixed(1)}%)</span>
+              ))}
+              . <a href="#price-alerts" className="font-semibold underline">See Price alerts</a>.
+            </div>
+          )}
+
+          <PriceAlerts {...ctx} />
           <OrderGuide {...ctx} />
           <Consumption {...ctx} />
           <Plan {...ctx} />
+          <InvoiceReceiving {...ctx} />
           <Inventory {...ctx} month={month} setMonth={setMonth} />
           <History {...ctx} openMonth={setMonth} />
           <BudgetSection {...ctx} month={month} setMonth={setMonth} />

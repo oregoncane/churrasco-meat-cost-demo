@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { MEATS } from "./meats";
-import { countSheetCsv, inventoryCsv, parseCsv, parseInventoryCsv, toCsv } from "./csv";
+import { countSheetCsv, historyExport, inventoryCsv, parseCsv, parseHistoryCsv, parseInventoryCsv, toCsv } from "./csv";
 import { generateSampleHistory, lastFullMonth } from "./sample";
+import { samplePostedInvoices } from "./sample-invoice";
 import { actualUsage, defaultConfig } from "./calc";
 
 describe("parseCsv / toCsv", () => {
@@ -86,6 +87,26 @@ describe("history CSV", () => {
   it("keeps a guests-only month (no counts yet)", () => {
     const r = parseInventoryCsv("month,guests,meat,beginning_lb,purchases_lb,ending_lb\n2026-05,4800,Picanha,,,");
     expect(r.records).toEqual([{ month: "2026-05", guests: 4800, rodizioPrice: 69.95, inventory: null, budget: null }]);
+  });
+});
+
+describe("full history export", () => {
+  it("round-trips invoices, aliases and the alert threshold, and still parses as an inventory file", () => {
+    const records = generateSampleHistory("2026-11");
+    const invoices = samplePostedInvoices();
+    const aliases = { "house cap steak": "picanha" };
+    const csv = historyExport(records, invoices, aliases, 6);
+    const asInv = parseInventoryCsv(csv);
+    expect(asInv.errors).toEqual([]);
+    expect(asInv.records).toHaveLength(12);
+    const full = parseHistoryCsv(csv);
+    expect(full.errors).toEqual([]);
+    expect(full.invoices).toHaveLength(3);
+    expect(full.invoices.map((i) => i.invoiceNumber).sort()).toEqual(["PMC-11012", "PMC-11408", "PMC-11720"]);
+    const pic = full.invoices.find((i) => i.invoiceNumber === "PMC-11720")!.lines.find((l) => l.meatId === "picanha")!;
+    expect(pic.pricePerLb).toBeCloseTo(12.84, 4);
+    expect(full.aliases["house cap steak"]).toBe("picanha");
+    expect(full.priceAlertPct).toBe(6);
   });
 });
 

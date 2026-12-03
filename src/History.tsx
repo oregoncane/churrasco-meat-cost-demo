@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { MEATS } from "./lib/meats";
 import { historySeries, mixFromHistory, monthLabel, sortMonths, type MonthRecord } from "./lib/calc";
-import { inventoryCsv } from "./lib/csv";
-import { btn, btnSm, Chart, download, money0, money2, pct1, Section, signedMoney0, Table } from "./ui";
+import { historyExport } from "./lib/csv";
+import { priceHistory } from "./lib/invoice";
+import { btn, btnSm, Chart, download, money0, money2, pct1, Section, signedMoney0, Sparkline, Table } from "./ui";
 import ImportPanel from "./ImportPanel";
 import type { Ctx } from "./sections";
 
@@ -18,19 +19,26 @@ export default function History({ state, update, openMonth }: Props) {
   const used = window ? counted.slice(-window) : counted;
   const fromHistory = mixFromHistory(config, used);
   const [applied, setApplied] = useState<string | null>(null);
+  const hist = priceHistory(state.invoices);
   const labels = series.map((p) => monthLabel(p.month).replace(" 20", " '"));
-  const importRecords = (incoming: MonthRecord[]) =>
-    update((s) => ({ ...s, records: sortMonths([...s.records.filter((r) => !incoming.some((i) => i.month === r.month)), ...incoming]) }));
+  const importRecords = (incoming: MonthRecord[], extra?: { invoices?: import("./lib/invoice").PostedInvoice[]; aliases?: Record<string, string>; priceAlertPct?: number | null }) =>
+    update((s) => ({
+      ...s,
+      records: sortMonths([...s.records.filter((r) => !incoming.some((i) => i.month === r.month)), ...incoming]),
+      invoices: extra?.invoices?.length ? [...s.invoices.filter((inv) => !extra.invoices!.some((i) => i.id === inv.id)), ...extra.invoices] : s.invoices,
+      aliases: extra?.aliases ? { ...s.aliases, ...extra.aliases } : s.aliases,
+      config: extra?.priceAlertPct != null ? { ...s.config, priceAlertPct: extra.priceAlertPct } : s.config,
+    }));
   return (
     <Section
       id="history"
-      title="5. History"
-      intro="Every month you enter is stored in this browser (localStorage). Nothing is uploaded. Use the history to see guests, cost per guest and meat cost %, to update your consumption defaults from what guests actually ate, and to export or import your months as a CSV."
+      title="6. History"
+      intro="Every month you enter is stored in this browser (localStorage). Nothing is uploaded. Use the history to see guests, cost per guest and meat cost %, to update your consumption defaults from what guests actually ate, and to export or import your months, posted invoices and aliases as a CSV."
       aside={
         <div className="flex flex-wrap gap-2">
-          <button className={btn} onClick={() => download("meat-cost-history.csv", inventoryCsv(sorted))} disabled={!sorted.length}>Export history CSV</button>
+          <button className={btn} onClick={() => download("meat-cost-history.csv", historyExport(sorted, state.invoices, state.aliases, state.config.priceAlertPct))} disabled={!sorted.length}>Export history CSV</button>
           {hasSample && (
-            <button className={btn} onClick={() => update((s) => ({ ...s, records: s.records.filter((r) => !r.sample), defaultBudget: null }))}>Remove sample months</button>
+            <button className={btn} onClick={() => update((s) => ({ ...s, records: s.records.filter((r) => !r.sample), invoices: s.invoices.filter((i) => !i.sample), defaultBudget: null }))}>Remove sample months</button>
           )}
         </div>
       }
@@ -123,6 +131,50 @@ export default function History({ state, update, openMonth }: Props) {
               </>
             )}
           </div>
+
+
+          {Object.keys(hist).length > 0 && (
+            <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm sm:p-5 dark:border-zinc-800 dark:bg-zinc-900">
+              <h3 className="text-lg font-semibold">Price history</h3>
+              <p className="mb-3 mt-1 text-sm text-zinc-600 dark:text-zinc-400">$/lb from posted invoices, per meat. The sparkline is the trend across those invoices.</p>
+              <div className="space-y-4">
+                {MEATS.filter((m) => hist[m.id]?.length).map((m) => {
+                  const pts = hist[m.id];
+                  return (
+                    <details key={m.id} className="rounded-xl border border-zinc-200 px-3 py-2 dark:border-zinc-800">
+                      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
+                        <span className="font-medium">{m.menuName}</span>
+                        <span className="flex items-center gap-3 text-sm text-zinc-600 dark:text-zinc-400">
+                          <Sparkline values={pts.map((p) => p.pricePerLb)} label={`${m.menuName} price trend`} width={96} height={22} />
+                          <span className="tabular-nums">{money2(pts[pts.length - 1].pricePerLb)}/lb</span>
+                        </span>
+                      </summary>
+                      <table className="mt-2 w-full text-sm">
+                        <thead className="text-xs uppercase tracking-wide text-zinc-500">
+                          <tr>
+                            <th className="py-1 pr-3 text-left font-medium">Date</th>
+                            <th className="py-1 pr-3 text-left font-medium">Vendor</th>
+                            <th className="py-1 pr-3 text-left font-medium">Invoice #</th>
+                            <th className="py-1 text-right font-medium">$/lb</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                          {[...pts].reverse().map((pt) => (
+                            <tr key={pt.invoiceId}>
+                              <td className="py-1 pr-3 tabular-nums">{pt.date}</td>
+                              <td className="py-1 pr-3">{pt.vendor}</td>
+                              <td className="py-1 pr-3 font-mono text-xs">{pt.invoiceNumber}</td>
+                              <td className="py-1 text-right tabular-nums">{money2(pt.pricePerLb)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </details>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm sm:p-5 dark:border-zinc-800 dark:bg-zinc-900">
             <h3 className="text-lg font-semibold">Import history</h3>

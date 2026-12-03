@@ -30,7 +30,7 @@ export default function BudgetSection({ state, update, month, setMonth }: Props)
   return (
     <Section
       id="budget"
-      title="6. Budget vs expected vs actual"
+      title="7. Budget vs expected vs actual"
       intro="Enter your meat budget for a month as dollars, a percent of rodizio revenue, or dollars per guest. See it against what the guest count says you should spend (expected) and what the inventory says you spent (actual), per meat and in total."
     >
       <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">

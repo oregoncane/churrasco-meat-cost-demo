@@ -13,9 +13,11 @@ All starting data is **sample data** for a made-up restaurant (about 5,000 rodiz
 1. **Order guide**: for each menu meat, the name a broadline or meat purveyor uses, the IMPS/NAMP number, pack and case, grade, an editable $/lb, yield % and case weight.
 2. **Consumption**: the % of total meat each rodizio guest eats per cut (must sum to 100%) and total cooked oz per guest, or oz per guest typed directly. Yield turns cooked ounces into raw pounds per guest.
 3. **Monthly plan**: enter the month's guest count to get expected pounds, cases, cost, cost per guest, meat cost % of rodizio revenue, and an order suggestion (par days or typed par, minus on hand, rounded up to cases).
-4. **Monthly inventory**: download a count sheet (CSV or printable), upload the filled sheet or type counts; actual usage = beginning + purchases - ending; variance in lb, $ and % against expected with overage flags and actual oz per guest.
-5. **History**: months stored in localStorage; charts of guests, cost per guest and meat cost %; update the % defaults from the mix guests actually ate; export and import history as CSV.
-6. **Budget vs actual**: budget as $, % of revenue or $ per guest, compared with expected and actual, per meat and in total.
+4. **Receive an invoice**: load a sample meat purveyor invoice or upload a CSV (template included; if the columns aren't recognized you can map them). Lines are matched by IMPS code, order-guide name or a saved alias; cases convert to pounds from catch weight, pack size or the order-guide case weight. Review, then post: pounds are added to that month's purchases and each meat's $/lb is updated (a weighted average if the same meat is on more than one line). The invoice is logged and included in the history export. Photos and PDFs are not read in this demo — that is a feature of the full product.
+5. **Price alerts**: when a posted invoice raises a meat's $/lb by 5% or more (threshold is editable) from the previous invoice, or from the order-guide price if there is no history, a warning appears in the review step, on the order guide and in a Price alerts list with the monthly $ impact at expected usage. Decreases are noted, not warned. Each meat also has a price-history table and sparkline.
+6. **Monthly inventory**: download a count sheet (CSV or printable), upload the filled sheet or type counts; actual usage = beginning + purchases - ending; variance in lb, $ and % against expected with overage flags and actual oz per guest. Posted invoices feed the purchases column.
+7. **History**: months stored in localStorage; charts of guests, cost per guest and meat cost %; price history from invoices; update the % defaults from the mix guests actually ate; export and import history as CSV (including invoices and aliases).
+8. **Budget vs actual**: budget as $, % of revenue or $ per guest, compared with expected and actual, per meat and in total.
 
 The research behind the names, IMPS numbers, yields and prices (with sources) is in [`docs/order-guide-research.md`](docs/order-guide-research.md).
 
@@ -25,7 +27,7 @@ The count sheet, the history export and the import all use one long format, one 
 
 `month, guests, rodizio_price, meat_id, meat, order_guide_name, beginning_lb, purchases_lb, purchases_cost, ending_lb, budget_type, budget_value`
 
-`month` is `YYYY-MM`. Meats can be matched by `meat_id` or name. `purchases_cost` is optional (when given, the month is priced at what you paid). `budget_type` is `pct`, `dollars` or `perGuest`.
+`month` is `YYYY-MM`. Meats can be matched by `meat_id` or name. `purchases_cost` is optional (when given, the month is priced at what you paid). `budget_type` is `pct`, `dollars` or `perGuest`. The history export also appends `# invoices`, `# aliases` and `# settings` sections so posted invoices and the price-alert threshold round-trip.
 
 ## Run locally
 

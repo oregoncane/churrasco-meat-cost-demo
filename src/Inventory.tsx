@@ -40,7 +40,7 @@ export default function Inventory({ state, update, month, setMonth }: Props) {
   return (
     <Section
       id="inventory"
-      title="4. Monthly inventory and actual usage"
+      title="5. Monthly inventory and actual usage"
       intro="Count the meat at the start and end of the month. Actual usage is beginning + purchases - ending. Compare it with what the guest count says you should have used. Download a count sheet (CSV or print it), fill it in, and upload it, or type the counts below."
     >
       <div className={`flex flex-wrap items-end gap-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900`}>

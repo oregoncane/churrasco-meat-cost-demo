@@ -9,10 +9,10 @@ afterEach(cleanup);
 const text = (el: HTMLElement) => el.textContent ?? "";
 
 describe("App", () => {
-  it("opens on clearly labeled sample data with all six sections", () => {
+  it("opens on clearly labeled sample data with all sections", () => {
     render(<App />);
     expect(screen.getByText(/Sample data\./)).toBeTruthy();
-    for (const t of ["1. Order guide", "2. What each rodizio guest eats", "3. Monthly guest count", "4. Monthly inventory", "5. History", "6. Budget vs expected vs actual"]) expect(screen.getAllByText(new RegExp(t)).length).toBeGreaterThan(0);
+    for (const t of ["1. Order guide", "2. What each rodizio guest eats", "3. Monthly guest count", "4. Receive an invoice", "5. Monthly inventory", "6. History", "7. Budget vs expected vs actual", "Price alerts"]) expect(screen.getAllByText(new RegExp(t)).length).toBeGreaterThan(0);
     // IMPS numbers and order guide names are on the page
     expect(screen.getAllByText("184D").length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Beef, Ribeye Roll, Lip-On, Boneless/).length).toBeGreaterThan(0);
@@ -74,5 +74,24 @@ describe("App", () => {
     expect(within(b).getByText("Actual (from inventory)")).toBeTruthy();
     fireEvent.click(within(b).getByText("$ per guest"));
     expect(text(b)).toMatch(/\$ per guest/);
+  });
+
+  it("shows a price-increase warning on the sample data and posts the sample invoice", () => {
+    render(<App />);
+    expect(text(document.getElementById("price-alerts")!)).toMatch(/Picanha/);
+    expect(text(document.body)).toMatch(/Price alert/);
+    fireEvent.click(screen.getByText("Load sample invoice"));
+    const inv = document.getElementById("invoice")!;
+    expect(text(inv)).toMatch(/Price increase warning/);
+    expect(text(inv)).toMatch(/Picanha/);
+    expect(text(inv)).toMatch(/Beef Ancho/);
+    expect(text(inv)).toMatch(/HICKORY WOOD/);
+    expect(text(inv)).toMatch(/Needs a match/);
+    fireEvent.click(screen.getByText(/Post invoice \(10 lines\)/));
+    const saved = JSON.parse(localStorage.getItem("churrasco-meat-cost-demo:v1")!);
+    expect(saved.invoices.some((i: { invoiceNumber: string }) => i.invoiceNumber === "PMC-11847")).toBe(true);
+    expect(saved.config.prices.picanha).toBeCloseTo(13.55, 2);
+    const dec = saved.records.find((r: { month: string }) => r.month === "2026-12");
+    expect(dec.inventory.picanha.purchases).toBeCloseTo(61.2, 1);
   });
 });

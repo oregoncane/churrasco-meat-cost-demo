@@ -1,14 +1,15 @@
 import { useRef, useState } from "react";
-import { parseInventoryCsv, type ImportResult } from "./lib/csv";
+import { parseHistoryCsv, type HistoryFile } from "./lib/csv";
 import { monthLabel, sortMonths, type MonthRecord } from "./lib/calc";
+import type { PostedInvoice } from "./lib/invoice";
 import { btn, btnPrimary, btnSm } from "./ui";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 
 /** Pick a CSV, show what was read, then merge it into the history on confirmation. Runs entirely in the browser. */
-export default function ImportPanel({ existing, onApply, label = "Upload counts CSV" }: { existing: MonthRecord[]; onApply: (records: MonthRecord[]) => void; label?: string }) {
+export default function ImportPanel({ existing, onApply, label = "Upload counts CSV" }: { existing: MonthRecord[]; onApply: (records: MonthRecord[], extra?: { invoices?: PostedInvoice[]; aliases?: Record<string, string>; priceAlertPct?: number | null }) => void; label?: string }) {
   const input = useRef<HTMLInputElement>(null);
-  const [result, setResult] = useState<(ImportResult & { fileName: string }) | null>(null);
+  const [result, setResult] = useState<(HistoryFile & { fileName: string }) | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
 
@@ -19,7 +20,7 @@ export default function ImportPanel({ existing, onApply, label = "Upload counts 
     if (!file) return;
     if (file.size > MAX_BYTES) return setError("That file is over 5 MB.");
     const text = await file.text();
-    setResult({ ...parseInventoryCsv(text), fileName: file.name });
+    setResult({ ...parseHistoryCsv(text), fileName: file.name });
   }
   const replaced = result ? result.records.filter((r) => existing.some((e) => e.month === r.month)) : [];
   return (
@@ -33,19 +34,21 @@ export default function ImportPanel({ existing, onApply, label = "Upload counts 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <strong>{result.fileName}</strong>: {result.records.length} {result.records.length === 1 ? "month" : "months"} read ({sortMonths(result.records).map((r) => monthLabel(r.month)).join(", ") || "none"}).
+              {result.invoices.length ? <> {result.invoices.length} {result.invoices.length === 1 ? "invoice" : "invoices"} included.</> : null}
               {replaced.length ? <> Replaces your existing {replaced.map((r) => monthLabel(r.month)).join(", ")}.</> : null}
             </div>
             <div className="flex gap-2">
               <button
                 className={btnPrimary}
-                disabled={!result.records.length}
+                disabled={!result.records.length && !result.invoices.length}
                 onClick={() => {
-                  onApply(result.records);
-                  setDone(`Imported ${result.records.length} ${result.records.length === 1 ? "month" : "months"} from ${result.fileName}.`);
+                  onApply(result.records, { invoices: result.invoices, aliases: result.aliases, priceAlertPct: result.priceAlertPct });
+                  const extra = result.invoices.length ? ` and ${result.invoices.length} ${result.invoices.length === 1 ? "invoice" : "invoices"}` : "";
+                  setDone(`Imported ${result.records.length} ${result.records.length === 1 ? "month" : "months"}${extra} from ${result.fileName}.`);
                   setResult(null);
                 }}
               >
-                Import {result.records.length} {result.records.length === 1 ? "month" : "months"}
+                Import{result.records.length ? ` ${result.records.length} ${result.records.length === 1 ? "month" : "months"}` : ""}{result.invoices.length ? `${result.records.length ? " and" : ""} ${result.invoices.length} ${result.invoices.length === 1 ? "invoice" : "invoices"}` : ""}
               </button>
               <button className={btnSm} onClick={() => setResult(null)}>Cancel</button>
             </div>

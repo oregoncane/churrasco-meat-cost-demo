@@ -1,11 +1,15 @@
 import { MEATS } from "./lib/meats";
 import { defaultConfig } from "./lib/calc";
 import { toCsv } from "./lib/csv";
-import { btnSm, cellInput, download, money2, NumInput, Section, Table } from "./ui";
+import { currentAlerts, priceHistory } from "./lib/invoice";
+import { Badge, btnSm, cellInput, download, money2, NumInput, Section, Sparkline, Table } from "./ui";
 import type { Ctx } from "./sections";
 
 export default function OrderGuide({ state, update }: Ctx) {
-  const { config } = state;
+  const { config, invoices, records } = state;
+  const { warnings } = currentAlerts(invoices, config, records, config.priceAlertPct);
+  const hist = priceHistory(invoices);
+  const warnBy = Object.fromEntries(warnings.map((w) => [w.meatId, w]));
   const set = (key: "prices" | "yields" | "caseLbs", id: string, v: number) => update((s) => ({ ...s, config: { ...s.config, [key]: { ...s.config[key], [id]: v } } }));
   const reset = () =>
     update((s) => {
@@ -26,7 +30,7 @@ export default function OrderGuide({ state, update }: Ctx) {
       title="1. Order guide"
       intro={
         <>
-          What a broadline or meat purveyor calls each rodizio meat, with the IMPS/NAMP number where one applies. <strong>Prices are estimates</strong> from public USDA wholesale reports (FOB plant) and online listings, not your invoices: type your own $/lb, yield and case weight. Yield is the edible cooked weight you can serve per pound you buy, after trim, bone and cooking loss.
+          What a broadline or meat purveyor calls each rodizio meat, with the IMPS/NAMP number where one applies. <strong>Prices start as estimates</strong> from public USDA wholesale reports (FOB plant) and online listings. Post an invoice to update $/lb, or type your own. A badge appears when the latest invoice is up {config.priceAlertPct}% or more. Yield is the edible cooked weight you can serve per pound you buy, after trim, bone and cooking loss.
         </>
       }
       aside={
@@ -58,7 +62,11 @@ export default function OrderGuide({ state, update }: Ctx) {
             <span className="text-xs">{m.grade}</span>,
             <div>
               <NumInput label={`${m.menuName} price per lb`} value={config.prices[m.id]} onChange={(v) => set("prices", m.id, v)} className={cellInput} width="w-24" />
-              <div className="mt-0.5 text-[11px] text-zinc-500">est. {money2(m.priceLow)}&ndash;{money2(m.priceHigh)}</div>
+              <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] text-zinc-500">
+                <span>est. {money2(m.priceLow)}&ndash;{money2(m.priceHigh)}</span>
+                {warnBy[m.id] ? <Badge tone="danger">up {((warnBy[m.id].pctChange) * 100).toFixed(1)}%</Badge> : null}
+                {hist[m.id]?.length ? <Sparkline values={hist[m.id].map((p) => p.pricePerLb)} label={`${m.menuName} price trend`} width={56} height={18} /> : null}
+              </div>
             </div>,
             <div>
               <NumInput label={`${m.menuName} yield percent`} value={config.yields[m.id]} onChange={(v) => set("yields", m.id, v)} min={1} max={100} width="w-20" />

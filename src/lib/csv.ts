@@ -1,6 +1,8 @@
 /** CSV reading/writing and the monthly inventory / history file format. */
 import { MEATS } from "./meats";
 import { addMonths, isMonth, sortMonths, type Budget, type BudgetMode, type MonthInventory, type MonthRecord } from "./calc";
+import type { PostedInvoice } from "./invoice";
+import { sanitizeAliases, sanitizeInvoice } from "./invoice";
 
 export function parseCsv(text: string): string[][] {
   const src = text.replace(/^\uFEFF/, "");
@@ -188,6 +190,8 @@ export function parseInventoryCsv(text: string): ImportResult {
   let rowCount = 0;
   for (let r = 1; r < table.length; r++) {
     const cells = table[r];
+    const first = (cells[0] ?? "").trim();
+    if (first.startsWith("#") || /^(invoice_id|alias|price_alert_pct)$/i.test(first)) break;
     const get = (k: string) => (col[k] === undefined ? undefined : cells[col[k]]?.trim());
     const line = r + 1;
     const month = toMonth(get("month") ?? "");
@@ -255,6 +259,152 @@ export function parseInventoryCsv(text: string): ImportResult {
     });
   }
   return { records: sortMonths(records), errors, warnings, rowCount };
+}
+
+
+export const INVOICE_EXPORT_HEADER = [
+  "invoice_id",
+  "invoice_number",
+  "invoice_date",
+  "vendor",
+  "meat_id",
+  "meat",
+  "description",
+  "lbs",
+  "price_per_lb",
+  "cost",
+  "prior_price",
+  "prior_source",
+  "sample",
+];
+
+export const ALIAS_EXPORT_HEADER = ["alias", "meat_id"];
+
+export type HistoryFile = ImportResult & {
+  invoices: PostedInvoice[];
+  aliases: Record<string, string>;
+  priceAlertPct: number | null;
+};
+
+/** Full history file: inventory table, then optional # invoices, # aliases and # settings sections. */
+export function historyExport(
+  records: MonthRecord[],
+  invoices: PostedInvoice[] = [],
+  aliases: Record<string, string> = {},
+  priceAlertPct: number | null = null,
+): string {
+  const parts = [inventoryCsv(records).trimEnd()];
+  if (invoices.length) {
+    const rows: (string | number | null)[][] = [INVOICE_EXPORT_HEADER];
+    for (const inv of invoices) {
+      for (const l of inv.lines) {
+        const meat = MEATS.find((m) => m.id === l.meatId);
+        rows.push([
+          inv.id,
+          inv.invoiceNumber,
+          inv.invoiceDate,
+          inv.vendor,
+          l.meatId,
+          meat?.menuName ?? l.meatId,
+          l.description,
+          n(l.lbs, 4),
+          n(l.pricePerLb, 4),
+          n(l.cost),
+          n(l.priorPrice, 4),
+          l.priorSource,
+          inv.sample ? "sample" : "",
+        ]);
+      }
+    }
+    parts.push("", "# invoices", toCsv(rows).trimEnd());
+  }
+  const aliasEntries = Object.entries(aliases);
+  if (aliasEntries.length) {
+    parts.push("", "# aliases", toCsv([ALIAS_EXPORT_HEADER, ...aliasEntries]).trimEnd());
+  }
+  if (priceAlertPct != null) {
+    parts.push("", "# settings", toCsv([["price_alert_pct"], [n(priceAlertPct, 4)]]).trimEnd());
+  }
+  return parts.join("\r\n") + "\r\n";
+}
+
+function sectionRows(table: string[][], name: string): string[][] {
+  const start = table.findIndex((r) => /^#\s*/.test((r[0] ?? "").trim()) && (r[0] ?? "").toLowerCase().includes(name));
+  if (start < 0) return [];
+  const out: string[][] = [];
+  for (let i = start + 1; i < table.length; i++) {
+    const first = (table[i][0] ?? "").trim();
+    if (first.startsWith("#")) break;
+    out.push(table[i]);
+  }
+  return out;
+}
+
+export function parseHistoryCsv(text: string): HistoryFile {
+  const base = parseInventoryCsv(text);
+  const table = parseCsv(text);
+  const invRows = sectionRows(table, "invoice");
+  const invoices: PostedInvoice[] = [];
+  if (invRows.length >= 2) {
+    const header = invRows[0].map((h) => h.trim().toLowerCase().replace(/\s+/g, "_"));
+    const idx = (name: string) => header.indexOf(name);
+    const groups = new Map<string, PostedInvoice>();
+    for (const cells of invRows.slice(1)) {
+      const get = (name: string) => {
+        const i = idx(name);
+        return i >= 0 ? cells[i] : "";
+      };
+      const raw = {
+        id: get("invoice_id"),
+        invoiceNumber: get("invoice_number"),
+        invoiceDate: get("invoice_date"),
+        vendor: get("vendor"),
+        month: get("invoice_date")?.slice(0, 7),
+        postedAt: `${get("invoice_date")}T12:00:00`,
+        sample: get("sample").toLowerCase() === "sample",
+        lines: [
+          {
+            meatId: get("meat_id") || get("meat"),
+            description: get("description"),
+            lbs: toNum(get("lbs")),
+            pricePerLb: toNum(get("price_per_lb")),
+            cost: toNum(get("cost")),
+            priorPrice: toNum(get("prior_price")),
+            priorSource: get("prior_source") === "invoice" ? "invoice" : "order-guide",
+          },
+        ],
+      };
+      const key = raw.id || `${raw.invoiceNumber}:${raw.invoiceDate}`;
+      const existing = groups.get(key);
+      if (existing) existing.lines.push(raw.lines[0] as PostedInvoice["lines"][number]);
+      else groups.set(key, raw as unknown as PostedInvoice);
+    }
+    for (const g of groups.values()) {
+      const ok = sanitizeInvoice(g);
+      if (ok) invoices.push(ok);
+    }
+  }
+  const aliasRows = sectionRows(table, "alias");
+  let aliases: Record<string, string> = {};
+  if (aliasRows.length >= 2) {
+    const header = aliasRows[0].map((h) => h.trim().toLowerCase());
+    const ai = header.indexOf("alias");
+    const mi = header.indexOf("meat_id") >= 0 ? header.indexOf("meat_id") : header.indexOf("meat");
+    const raw: Record<string, string> = {};
+    for (const cells of aliasRows.slice(1)) {
+      const a = (ai >= 0 ? cells[ai] : "")?.trim();
+      const m = (mi >= 0 ? cells[mi] : "")?.trim();
+      if (a && m) raw[a] = m;
+    }
+    aliases = sanitizeAliases(raw);
+  }
+  const settings = sectionRows(table, "setting");
+  let priceAlertPct: number | null = null;
+  if (settings.length >= 2 && settings[0][0]?.trim().toLowerCase() === "price_alert_pct") {
+    const v = toNum(settings[1][0]);
+    if (v != null && !Number.isNaN(v) && v >= 0) priceAlertPct = v;
+  }
+  return { ...base, invoices, aliases, priceAlertPct };
 }
 
 /** Next month after the latest record, for the count-sheet default. */

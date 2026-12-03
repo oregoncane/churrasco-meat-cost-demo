@@ -2,20 +2,41 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { defaultConfig, sanitizeConfig, sortMonths, isMonth, type Budget, type Config, type MonthRecord } from "./lib/calc";
 import { MEATS } from "./lib/meats";
 import { generateSampleHistory, lastFullMonth, SAMPLE_BUDGET } from "./lib/sample";
+import { latestPricesFromInvoices, sanitizeAliases, sanitizeInvoice, type PostedInvoice } from "./lib/invoice";
+import { samplePostedInvoices } from "./lib/sample-invoice";
 
 const KEY = "churrasco-meat-cost-demo:v1";
 
-export type AppState = { config: Config; records: MonthRecord[]; defaultBudget: Budget | null };
+export type AppState = {
+  config: Config;
+  records: MonthRecord[];
+  defaultBudget: Budget | null;
+  invoices: PostedInvoice[];
+  aliases: Record<string, string>;
+};
 
 export const localToday = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
-export const sampleState = (today = localToday()): AppState => ({
-  config: defaultConfig(),
-  records: generateSampleHistory(lastFullMonth(today)),
-  defaultBudget: SAMPLE_BUDGET,
+export const sampleState = (today = localToday()): AppState => {
+  const invoices = samplePostedInvoices();
+  const config = defaultConfig();
+  return {
+    config: { ...config, prices: latestPricesFromInvoices(invoices, config.prices) },
+    records: generateSampleHistory(lastFullMonth(today)),
+    defaultBudget: SAMPLE_BUDGET,
+    invoices,
+    aliases: {},
+  };
+};
+
+export const withoutSample = (s: AppState): AppState => ({
+  ...s,
+  records: s.records.filter((r) => !r.sample),
+  invoices: s.invoices.filter((i) => !i.sample),
+  defaultBudget: null,
 });
 
 const numOrNull = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : null);
@@ -43,13 +64,22 @@ export function loadState(): AppState {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return sampleState();
-    const p = JSON.parse(raw) as { config?: unknown; records?: unknown[]; defaultBudget?: Budget | null };
+    const p = JSON.parse(raw) as { config?: unknown; records?: unknown[]; defaultBudget?: Budget | null; invoices?: unknown; aliases?: unknown };
     const records = sortMonths((Array.isArray(p.records) ? p.records : []).map(sanitizeRecord).filter((r): r is MonthRecord => r !== null));
     const db = p.defaultBudget;
+    const hadInvoicesKey = Object.prototype.hasOwnProperty.call(p, "invoices");
+    const invoices = hadInvoicesKey
+      ? (Array.isArray(p.invoices) ? p.invoices : []).map(sanitizeInvoice).filter((x): x is PostedInvoice => x !== null)
+      : records.length > 0 && records.every((r) => r.sample)
+        ? samplePostedInvoices()
+        : [];
+    const config = sanitizeConfig(p.config);
     return {
-      config: sanitizeConfig(p.config),
+      config: hadInvoicesKey ? config : { ...config, prices: latestPricesFromInvoices(invoices, config.prices) },
       records,
       defaultBudget: db && (db.mode === "pct" || db.mode === "dollars" || db.mode === "perGuest") && numOrNull(db.value) !== null ? { mode: db.mode, value: db.value } : null,
+      invoices,
+      aliases: sanitizeAliases(p.aliases),
     };
   } catch {
     return sampleState();

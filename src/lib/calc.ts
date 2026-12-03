@@ -28,6 +28,8 @@ export type Config = {
   parLb: Record<string, number | null>;
   /** Flag actual vs expected when it differs by more than this many percent. */
   flagPct: number;
+  /** Warn when an invoice $/lb is at least this many percent above the previous price. */
+  priceAlertPct: number;
 };
 
 export type MonthInventory = Record<string, { begin: number; purchases: number; purchaseCost: number | null; end: number }>;
@@ -64,6 +66,7 @@ export function defaultConfig(): Config {
     parDays: 5,
     parLb: Object.fromEntries(MEATS.map((m) => [m.id, null])),
     flagPct: 5,
+    priceAlertPct: 5,
   };
 }
 
@@ -91,6 +94,7 @@ export function sanitizeConfig(raw: unknown): Config {
       }),
     ),
     flagPct: Math.max(0, num(r.flagPct, d.flagPct)),
+    priceAlertPct: Math.max(0, num(r.priceAlertPct, d.priceAlertPct)),
   };
 }
 
