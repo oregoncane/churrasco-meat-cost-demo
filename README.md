@@ -19,6 +19,13 @@ All starting data is **sample data** for a made-up restaurant (about 5,000 rodiz
 7. **History**: months stored in localStorage; charts of guests, cost per guest and meat cost %; price history from invoices; update the % defaults from the mix guests actually ate; export and import history as CSV (including invoices and aliases).
 8. **Budget vs actual**: budget as $, % of revenue or $ per guest, compared with expected and actual, per meat and in total.
 
+9. **Nightly steak count** (`#/count`): an end-of-night count built for a phone. One row per steak (picanha, filet mignon, beef ancho, fraldinha and top sirloin butt) with a big lb box, or pieces × average weight, raw or cooked weight, a "same as last" button, yesterday's count for reference and deliveries received that day pulled from posted invoices (plus a manual add). Enter food sales and guests, tap **Save the night**.
+   - **Top sirloin butt** is one line covering alcatra, carne com alho and parmesan beef, which are all cut from the same butt and are posted to alcatra on the invoices. Its expected use is the three together. Beef ribs are an optional switch (off by default: not a steak, and the 38% yield skews steak totals).
+   - Used lb = last count + received + manual − tonight, priced at the current $/lb. Oz per guest is cooked weight (used lb × yield ÷ guests) against the consumption setup, flagged beyond ±5%. A missing night is spread evenly over the days since the last count and marked as an estimate; a steak with no count, or more left than was on hand, is flagged and left out of the totals.
+10. **Daily steak summary** (`#/night/<data>`): opens after saving. Per-steak table, daily steak cost, % of food sales, cost per guest and variance vs expected, then week to date (weeks start Monday) and month to date with lb per guest, the steaks' share of the meat budget and a daily trend. The whole summary is encoded in the link (lz-string), so **Copy link**, **Share** and **Print / Save as PDF** work on static hosting. Manager notes travel in the link too.
+
+Nightly counts are stored in localStorage and included in the history export/import (`# nightly` section). The demo ships with three weeks of **sample** nights tied to the sample invoices and prices; "Remove sample data" clears them.
+
 The research behind the names, IMPS numbers, yields and prices (with sources) is in [`docs/order-guide-research.md`](docs/order-guide-research.md).
 
 ## CSV format
@@ -27,7 +34,7 @@ The count sheet, the history export and the import all use one long format, one 
 
 `month, guests, rodizio_price, meat_id, meat, order_guide_name, beginning_lb, purchases_lb, purchases_cost, ending_lb, budget_type, budget_value`
 
-`month` is `YYYY-MM`. Meats can be matched by `meat_id` or name. `purchases_cost` is optional (when given, the month is priced at what you paid). `budget_type` is `pct`, `dollars` or `perGuest`. The history export also appends `# invoices`, `# aliases` and `# settings` sections so posted invoices and the price-alert threshold round-trip.
+`month` is `YYYY-MM`. Meats can be matched by `meat_id` or name. `purchases_cost` is optional (when given, the month is priced at what you paid). `budget_type` is `pct`, `dollars` or `perGuest`. The history export also appends `# invoices`, `# aliases`, `# nightly` and `# settings` sections so posted invoices and the price-alert threshold round-trip.
 
 ## Run locally
 

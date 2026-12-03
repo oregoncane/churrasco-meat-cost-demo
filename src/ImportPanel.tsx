@@ -2,12 +2,13 @@ import { useRef, useState } from "react";
 import { parseHistoryCsv, type HistoryFile } from "./lib/csv";
 import { monthLabel, sortMonths, type MonthRecord } from "./lib/calc";
 import type { PostedInvoice } from "./lib/invoice";
+import type { NightlyState } from "./lib/nightly";
 import { btn, btnPrimary, btnSm } from "./ui";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 
 /** Pick a CSV, show what was read, then merge it into the history on confirmation. Runs entirely in the browser. */
-export default function ImportPanel({ existing, onApply, label = "Upload counts CSV" }: { existing: MonthRecord[]; onApply: (records: MonthRecord[], extra?: { invoices?: PostedInvoice[]; aliases?: Record<string, string>; priceAlertPct?: number | null }) => void; label?: string }) {
+export default function ImportPanel({ existing, onApply, label = "Upload counts CSV" }: { existing: MonthRecord[]; onApply: (records: MonthRecord[], extra?: { invoices?: PostedInvoice[]; aliases?: Record<string, string>; priceAlertPct?: number | null; nightly?: NightlyState | null }) => void; label?: string }) {
   const input = useRef<HTMLInputElement>(null);
   const [result, setResult] = useState<(HistoryFile & { fileName: string }) | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -35,15 +36,16 @@ export default function ImportPanel({ existing, onApply, label = "Upload counts 
             <div>
               <strong>{result.fileName}</strong>: {result.records.length} {result.records.length === 1 ? "month" : "months"} read ({sortMonths(result.records).map((r) => monthLabel(r.month)).join(", ") || "none"}).
               {result.invoices.length ? <> {result.invoices.length} {result.invoices.length === 1 ? "invoice" : "invoices"} included.</> : null}
+              {result.nightly ? <> {result.nightly.counts.length} nightly steak {result.nightly.counts.length === 1 ? "count" : "counts"} included.</> : null}
               {replaced.length ? <> Replaces your existing {replaced.map((r) => monthLabel(r.month)).join(", ")}.</> : null}
             </div>
             <div className="flex gap-2">
               <button
                 className={btnPrimary}
-                disabled={!result.records.length && !result.invoices.length}
+                disabled={!result.records.length && !result.invoices.length && !result.nightly}
                 onClick={() => {
-                  onApply(result.records, { invoices: result.invoices, aliases: result.aliases, priceAlertPct: result.priceAlertPct });
-                  const extra = result.invoices.length ? ` and ${result.invoices.length} ${result.invoices.length === 1 ? "invoice" : "invoices"}` : "";
+                  onApply(result.records, { invoices: result.invoices, aliases: result.aliases, priceAlertPct: result.priceAlertPct, nightly: result.nightly });
+                  const extra = (result.invoices.length ? ` and ${result.invoices.length} ${result.invoices.length === 1 ? "invoice" : "invoices"}` : "") + (result.nightly ? ` and ${result.nightly.counts.length} nightly steak counts` : "");
                   setDone(`Imported ${result.records.length} ${result.records.length === 1 ? "month" : "months"}${extra} from ${result.fileName}.`);
                   setResult(null);
                 }}

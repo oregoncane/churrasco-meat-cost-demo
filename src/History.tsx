@@ -5,6 +5,8 @@ import { historyExport } from "./lib/csv";
 import { priceHistory } from "./lib/invoice";
 import { btn, btnSm, Chart, download, money0, money2, pct1, Section, signedMoney0, Sparkline, Table } from "./ui";
 import ImportPanel from "./ImportPanel";
+import { mergeNightly } from "./lib/nightly";
+import { withoutSample } from "./storage";
 import type { Ctx } from "./sections";
 
 type Props = Ctx & { openMonth: (m: string) => void };
@@ -21,13 +23,14 @@ export default function History({ state, update, openMonth }: Props) {
   const [applied, setApplied] = useState<string | null>(null);
   const hist = priceHistory(state.invoices);
   const labels = series.map((p) => monthLabel(p.month).replace(" 20", " '"));
-  const importRecords = (incoming: MonthRecord[], extra?: { invoices?: import("./lib/invoice").PostedInvoice[]; aliases?: Record<string, string>; priceAlertPct?: number | null }) =>
+  const importRecords = (incoming: MonthRecord[], extra?: { invoices?: import("./lib/invoice").PostedInvoice[]; aliases?: Record<string, string>; priceAlertPct?: number | null; nightly?: import("./lib/nightly").NightlyState | null }) =>
     update((s) => ({
       ...s,
       records: sortMonths([...s.records.filter((r) => !incoming.some((i) => i.month === r.month)), ...incoming]),
       invoices: extra?.invoices?.length ? [...s.invoices.filter((inv) => !extra.invoices!.some((i) => i.id === inv.id)), ...extra.invoices] : s.invoices,
       aliases: extra?.aliases ? { ...s.aliases, ...extra.aliases } : s.aliases,
       config: extra?.priceAlertPct != null ? { ...s.config, priceAlertPct: extra.priceAlertPct } : s.config,
+      nightly: extra?.nightly ? mergeNightly(s.nightly, extra.nightly) : s.nightly,
     }));
   return (
     <Section
@@ -36,9 +39,9 @@ export default function History({ state, update, openMonth }: Props) {
       intro="Every month you enter is stored in this browser (localStorage). Nothing is uploaded. Use the history to see guests, cost per guest and meat cost %, to update your consumption defaults from what guests actually ate, and to export or import your months, posted invoices and aliases as a CSV."
       aside={
         <div className="flex flex-wrap gap-2">
-          <button className={btn} onClick={() => download("meat-cost-history.csv", historyExport(sorted, state.invoices, state.aliases, state.config.priceAlertPct))} disabled={!sorted.length}>Export history CSV</button>
+          <button className={btn} onClick={() => download("meat-cost-history.csv", historyExport(sorted, state.invoices, state.aliases, state.config.priceAlertPct, state.nightly))} disabled={!sorted.length}>Export history CSV</button>
           {hasSample && (
-            <button className={btn} onClick={() => update((s) => ({ ...s, records: s.records.filter((r) => !r.sample), invoices: s.invoices.filter((i) => !i.sample), defaultBudget: null }))}>Remove sample months</button>
+            <button className={btn} onClick={() => update(withoutSample)}>Remove sample months</button>
           )}
         </div>
       }

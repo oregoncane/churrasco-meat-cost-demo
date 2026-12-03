@@ -1,3 +1,4 @@
+import { nightlyRows, parseNightlyRows, type NightlyState } from "./nightly";
 /** CSV reading/writing and the monthly inventory / history file format. */
 import { MEATS } from "./meats";
 import { addMonths, isMonth, sortMonths, type Budget, type BudgetMode, type MonthInventory, type MonthRecord } from "./calc";
@@ -281,6 +282,7 @@ export const INVOICE_EXPORT_HEADER = [
 export const ALIAS_EXPORT_HEADER = ["alias", "meat_id"];
 
 export type HistoryFile = ImportResult & {
+  nightly: NightlyState | null;
   invoices: PostedInvoice[];
   aliases: Record<string, string>;
   priceAlertPct: number | null;
@@ -292,6 +294,7 @@ export function historyExport(
   invoices: PostedInvoice[] = [],
   aliases: Record<string, string> = {},
   priceAlertPct: number | null = null,
+  nightly: NightlyState | null = null,
 ): string {
   const parts = [inventoryCsv(records).trimEnd()];
   if (invoices.length) {
@@ -321,6 +324,9 @@ export function historyExport(
   const aliasEntries = Object.entries(aliases);
   if (aliasEntries.length) {
     parts.push("", "# aliases", toCsv([ALIAS_EXPORT_HEADER, ...aliasEntries]).trimEnd());
+  }
+  if (nightly && nightly.counts.length) {
+    parts.push("", "# nightly", toCsv(nightlyRows(nightly)).trimEnd());
   }
   if (priceAlertPct != null) {
     parts.push("", "# settings", toCsv([["price_alert_pct"], [n(priceAlertPct, 4)]]).trimEnd());
@@ -404,7 +410,9 @@ export function parseHistoryCsv(text: string): HistoryFile {
     const v = toNum(settings[1][0]);
     if (v != null && !Number.isNaN(v) && v >= 0) priceAlertPct = v;
   }
-  return { ...base, invoices, aliases, priceAlertPct };
+  const nightlyTable = sectionRows(table, "nightly");
+  const nightly = nightlyTable.length >= 2 ? parseNightlyRows(nightlyTable) : null;
+  return { ...base, nightly, invoices, aliases, priceAlertPct };
 }
 
 /** Next month after the latest record, for the count-sheet default. */

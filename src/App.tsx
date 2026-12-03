@@ -7,6 +7,7 @@ import History from "./History";
 import BudgetSection from "./Budget";
 import InvoiceReceiving from "./InvoiceReceiving";
 import PriceAlerts from "./PriceAlerts";
+import NightlyCard from "./NightlyCard";
 import PrintSheet from "./PrintSheet";
 import { usePersistentState, withoutSample } from "./storage";
 import { btn, btnSm } from "./ui";
@@ -18,6 +19,7 @@ const LABOR = "https://oregoncane.github.io/labor-tracker-demo/";
 const FOOD = "https://oregoncane.github.io/food-cost-demo/";
 const CLABOR = "https://oregoncane.github.io/churrasco-labor-tracker-demo/";
 const NAV = [
+  ["nightly", "Nightly steak count"],
   ["order-guide", "Order guide"],
   ["consumption", "Consumption"],
   ["plan", "Monthly plan"],
@@ -47,6 +49,7 @@ export default function App() {
               <span className="text-lg font-semibold tracking-tight">Churrasco Meat Cost</span>
             </div>
             <div className="flex items-center gap-3">
+              <a href="#/count" className="rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-700">Nightly count</a>
               <a href={CLABOR} className="hidden text-sm font-medium text-emerald-700 hover:underline sm:inline dark:text-emerald-400">Churrasco Labor demo &rarr;</a>
               <a href={LABOR} className="hidden text-sm font-medium text-emerald-700 hover:underline lg:inline dark:text-emerald-400">Labor Tracker demo &rarr;</a>
               <a href={FOOD} className="hidden text-sm font-medium text-emerald-700 hover:underline md:inline dark:text-emerald-400">Food Cost Tracker demo &rarr;</a>
@@ -94,6 +97,7 @@ export default function App() {
             </div>
           )}
 
+          <NightlyCard state={state} />
           <PriceAlerts {...ctx} />
           <OrderGuide {...ctx} />
           <Consumption {...ctx} />

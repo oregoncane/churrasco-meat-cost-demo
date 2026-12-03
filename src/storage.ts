@@ -4,6 +4,8 @@ import { MEATS } from "./lib/meats";
 import { generateSampleHistory, lastFullMonth, SAMPLE_BUDGET } from "./lib/sample";
 import { latestPricesFromInvoices, sanitizeAliases, sanitizeInvoice, type PostedInvoice } from "./lib/invoice";
 import { samplePostedInvoices } from "./lib/sample-invoice";
+import { emptyNightly, sanitizeNightly, type NightlyState } from "./lib/nightly";
+import { sampleNightly } from "./lib/sample-nightly";
 
 const KEY = "churrasco-meat-cost-demo:v1";
 
@@ -13,6 +15,8 @@ export type AppState = {
   defaultBudget: Budget | null;
   invoices: PostedInvoice[];
   aliases: Record<string, string>;
+  /** End-of-night steak counts. */
+  nightly: NightlyState;
 };
 
 export const localToday = () => {
@@ -21,14 +25,17 @@ export const localToday = () => {
 };
 
 export const sampleState = (today = localToday()): AppState => {
-  const invoices = samplePostedInvoices();
-  const config = defaultConfig();
+  const base = samplePostedInvoices();
+  const defaults = defaultConfig();
+  const config = { ...defaults, prices: latestPricesFromInvoices(base, defaults.prices) };
+  const nights = sampleNightly(today, config, base);
   return {
-    config: { ...config, prices: latestPricesFromInvoices(invoices, config.prices) },
+    config,
     records: generateSampleHistory(lastFullMonth(today)),
     defaultBudget: SAMPLE_BUDGET,
-    invoices,
+    invoices: [...base, ...nights.invoices],
     aliases: {},
+    nightly: { counts: nights.counts, includeRibs: false },
   };
 };
 
@@ -37,6 +44,7 @@ export const withoutSample = (s: AppState): AppState => ({
   records: s.records.filter((r) => !r.sample),
   invoices: s.invoices.filter((i) => !i.sample),
   defaultBudget: null,
+  nightly: { ...s.nightly, counts: s.nightly.counts.filter((c) => !c.sample) },
 });
 
 const numOrNull = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : null);
@@ -64,7 +72,7 @@ export function loadState(): AppState {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return sampleState();
-    const p = JSON.parse(raw) as { config?: unknown; records?: unknown[]; defaultBudget?: Budget | null; invoices?: unknown; aliases?: unknown };
+    const p = JSON.parse(raw) as { config?: unknown; records?: unknown[]; defaultBudget?: Budget | null; invoices?: unknown; aliases?: unknown; nightly?: unknown };
     const records = sortMonths((Array.isArray(p.records) ? p.records : []).map(sanitizeRecord).filter((r): r is MonthRecord => r !== null));
     const db = p.defaultBudget;
     const hadInvoicesKey = Object.prototype.hasOwnProperty.call(p, "invoices");
@@ -83,15 +91,34 @@ export function loadState(): AppState {
           return [id, next];
         }))
       : config.prices;
+    // Older saved sessions have no nightly counts: give a sample-only session the sample nights (and their deliveries).
+    const hasNightly = Object.prototype.hasOwnProperty.call(p, "nightly");
+    let nightly = hasNightly ? sanitizeNightly(p.nightly) : emptyNightly();
+    let allInvoices = invoices;
+    if (!hasNightly && records.length > 0 && records.every((r) => r.sample)) {
+      const seeded = sampleNightly(localToday(), { ...config, prices }, invoices.filter((i) => !i.id.startsWith("sample-nightly-")));
+      nightly = { counts: seeded.counts, includeRibs: false };
+      allInvoices = [...invoices.filter((i) => !i.id.startsWith("sample-nightly-")), ...seeded.invoices];
+    }
     return {
       config: { ...config, prices },
       records,
       defaultBudget: db && (db.mode === "pct" || db.mode === "dollars" || db.mode === "perGuest") && numOrNull(db.value) !== null ? { mode: db.mode, value: db.value } : null,
-      invoices,
+      invoices: allInvoices,
       aliases: sanitizeAliases(p.aliases),
+      nightly,
     };
   } catch {
     return sampleState();
+  }
+}
+
+/** Write the state right away (used before navigating away from a page that just saved). */
+export function persistNow(state: AppState) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state));
+  } catch {
+    /* private mode or quota: the page shows the same warning as the main page */
   }
 }
 
