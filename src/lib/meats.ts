@@ -1,0 +1,318 @@
+/**
+ * The 16 rodizio meats, their order-guide names and starting assumptions.
+ *
+ * Every price here is an ESTIMATE built from public USDA AMS reports (FOB plant, so delivered prices run higher)
+ * and public online listings. Replace them with your own invoices. Sources: docs/order-guide-research.md.
+ *
+ * `yieldPct` = edible cooked weight you can serve per as-purchased (AP) pound, after trim, bone and cook loss.
+ */
+
+export type Meat = {
+  id: string;
+  /** Name on the menu. */
+  menuName: string;
+  /** English description of the cut. */
+  english: string;
+  /** What a broadline or meat purveyor would call it on an order guide. */
+  orderGuideName: string;
+  /** IMPS/NAMP item number ("" when none applies, e.g. sausage). */
+  imps: string;
+  /** Typical pack and case. */
+  pack: string;
+  grade: string;
+  /** Typical case weight in lb (editable in the app). */
+  caseLb: number;
+  /** Estimated delivered $/lb (editable in the app). */
+  pricePerLb: number;
+  priceLow: number;
+  priceHigh: number;
+  yieldPct: number;
+  /** Starting share of the total meat a rodizio guest eats, in percent. */
+  mixPct: number;
+  /** Common alternatives a churrascaria might use. */
+  alternatives: string;
+  /** Short basis for the price estimate. */
+  priceBasis: string;
+};
+
+export const MEATS: Meat[] = [
+  {
+    id: "picanha",
+    menuName: "Picanha",
+    english: "Sirloin cap",
+    orderGuideName: "Beef, Top Sirloin Cap (Coulotte), Fat-On, Boneless",
+    imps: "184D",
+    pack: "Vac-pack caps, 2-4 lb each; 20 lb case",
+    grade: "USDA Choice (Prime for premium)",
+    caseLb: 20,
+    pricePerLb: 12,
+    priceLow: 9,
+    priceHigh: 15,
+    yieldPct: 67,
+    mixPct: 14,
+    alternatives: "Frozen Brazilian or Uruguayan picanha is usually cheaper; Choice 184D caps vary most by distributor. Keep the fat cap on.",
+    priceBasis: "No USDA print for 184D. Anchored to 184B center-cut top sirloin ($6.92/lb FOB) and listings up to $29.73/lb for small cases; get a quote.",
+  },
+  {
+    id: "filet",
+    menuName: "Filet Mignon",
+    english: "Beef tenderloin",
+    orderGuideName: "Beef, Tenderloin, Full, Side Muscle On, Defatted (PSMO)",
+    imps: "189A",
+    pack: "Vac-pack, 5-6 lb average each; about 20 lb case",
+    grade: "USDA Choice",
+    caseLb: 20,
+    pricePerLb: 18.5,
+    priceLow: 16.5,
+    priceHigh: 21,
+    yieldPct: 62,
+    mixPct: 6,
+    alternatives: "189 (not defatted) is cheaper but loses more to trim. 190/190A side muscle off is pricier and trims less. Some operators use butt tenderloin 191A or a 'petite tender' for the bacon-wrapped version.",
+    priceBasis: "USDA 11/27/2026 Choice 189A trimmed heavy: $16.49/lb FOB.",
+  },
+  {
+    id: "ancho",
+    menuName: "Beef Ancho",
+    english: "Ribeye",
+    orderGuideName: "Beef, Ribeye Roll, Lip-On, Boneless",
+    imps: "112A",
+    pack: "Vac-pack, 9-11 lb average each; about 20 lb case",
+    grade: "USDA Choice",
+    caseLb: 20,
+    pricePerLb: 17.75,
+    priceLow: 15.5,
+    priceHigh: 20,
+    yieldPct: 64,
+    mixPct: 6,
+    alternatives: "Fogo de Chao serves a bone-in ancho: 109E ribeye, lip-on, bone-in ($14.11/lb FOB) at roughly 52% yield. 112 (lip off) trims less. 'Contrafile' is any cut sliced across the grain.",
+    priceBasis: "USDA 11/27/2026 Choice 112A heavy: $16.51/lb FOB (109E bone-in $14.11).",
+  },
+  {
+    id: "fraldinha",
+    menuName: "Fraldinha",
+    english: "Flank steak / bottom sirloin flap",
+    orderGuideName: "Beef, Bottom Sirloin Butt, Flap, Boneless",
+    imps: "185A",
+    pack: "Vac-pack, 1-3 lb or 3 lb+; about 20 lb case",
+    grade: "USDA Choice",
+    caseLb: 20,
+    pricePerLb: 8.25,
+    priceLow: 7.5,
+    priceHigh: 9.5,
+    yieldPct: 66,
+    mixPct: 8,
+    alternatives: "Flank steak 193 ($5.79/lb FOB) is the common substitute and is what some menus mean by fraldinha. Fogo de Chao lists fraldinha as bottom sirloin. Maminha is tri-tip 185C ($4.66/lb FOB).",
+    priceBasis: "USDA 11/27/2026 Choice 185A flap: $7.46/lb FOB (flank 193: $5.79).",
+  },
+  {
+    id: "alcatra",
+    menuName: "Alcatra",
+    english: "Top sirloin",
+    orderGuideName: "Beef, Top Sirloin Butt, Boneless",
+    imps: "184",
+    pack: "Vac-pack, 8-12 lb each; about 24 lb case",
+    grade: "USDA Choice",
+    caseLb: 24,
+    pricePerLb: 5.5,
+    priceLow: 5,
+    priceHigh: 7,
+    yieldPct: 67,
+    mixPct: 9,
+    alternatives: "184A semi center-cut (cap off) trims less. 184B center-cut costs about $2/lb more. 184E 2-piece comes with the cap packed alongside (a source of picanha).",
+    priceBasis: "USDA 11/27/2026 Choice 184 top butt, boneless: $4.85/lb FOB.",
+  },
+  {
+    id: "garlic",
+    menuName: "Carne com Alho",
+    english: "Garlic beef",
+    orderGuideName: "Beef, Top Sirloin Butt, Boneless (garlic-seasoned in house)",
+    imps: "184",
+    pack: "Vac-pack, 8-12 lb each; about 24 lb case",
+    grade: "USDA Choice",
+    caseLb: 24,
+    pricePerLb: 5.5,
+    priceLow: 5,
+    priceHigh: 7,
+    yieldPct: 67,
+    mixPct: 7,
+    alternatives: "Often the same top sirloin as alcatra; some houses use picanha (Texas de Brazil serves a garlic picanha) or bottom sirloin ball tip 185B ($4.57/lb FOB).",
+    priceBasis: "Same base cut as alcatra. Garlic and seasoning are not included.",
+  },
+  {
+    id: "parmbeef",
+    menuName: "Parmesan Beef",
+    english: "Parmesan-crusted beef",
+    orderGuideName: "Beef, Top Sirloin Butt, Boneless (parmesan-crusted in house)",
+    imps: "184",
+    pack: "Vac-pack, 8-12 lb each; about 24 lb case",
+    grade: "USDA Choice",
+    caseLb: 24,
+    pricePerLb: 5.5,
+    priceLow: 5,
+    priceHigh: 7,
+    yieldPct: 67,
+    mixPct: 3,
+    alternatives: "Tri-tip 185C ($4.66/lb FOB) or ball tip 185B are common lower-cost bases. Parmesan is not included in the price.",
+    priceBasis: "Same base cut as alcatra. Cheese is not included.",
+  },
+  {
+    id: "beefribs",
+    menuName: "Beef Ribs",
+    english: "Beef plate ribs (costela)",
+    orderGuideName: "Beef, Short Plate, Short Ribs, Trimmed, Bone-In",
+    imps: "123A",
+    pack: "Vac-pack slabs, weight as specified; about 30 lb case",
+    grade: "USDA Choice",
+    caseLb: 30,
+    pricePerLb: 7.75,
+    priceLow: 7,
+    priceHigh: 9,
+    yieldPct: 38,
+    mixPct: 8,
+    alternatives: "Back ribs 124 (the bones left from a boned ribeye) are far cheaper (about 17% of the ribeye price, roughly $2.80/lb) but yield only ~28% edible. 123 (untrimmed) or 123B (rib-primal short ribs) are alternatives. Brazilian costela usually means plate ribs.",
+    priceBasis: "USDA 11/27/2026 Choice 123A short plate short rib: $7.06/lb FOB.",
+  },
+  {
+    id: "porkribs",
+    menuName: "Pork Ribs",
+    english: "St. Louis-style pork ribs",
+    orderGuideName: "Pork, Spareribs, St. Louis Style, Fresh",
+    imps: "416A",
+    pack: "Vac-pack slabs, 2-3 lb or 3-4 lb; about 35 lb case",
+    grade: "Fresh, USDA inspected",
+    caseLb: 35,
+    pricePerLb: 2.6,
+    priceLow: 2.3,
+    priceHigh: 3.3,
+    yieldPct: 45,
+    mixPct: 5,
+    alternatives: "Baby back ribs 422 (loin back ribs) cost about $2.46/lb FOB and have a leaner, smaller slab; untrimmed spareribs 416 are cheaper ($1.43-1.47/lb FOB) but need trimming.",
+    priceBasis: "USDA 12/2/2026 St. Louis spareribs, vac: $2.04/lb FOB.",
+  },
+  {
+    id: "linguica",
+    menuName: "Linguica",
+    english: "Brazilian pork sausage",
+    orderGuideName: "Sausage, Pork, Linguica (Calabresa), Smoked, Fully Cooked",
+    imps: "",
+    pack: "5 lb or 10 lb case of links; some 20 lb bulk",
+    grade: "n/a (processed)",
+    caseLb: 10,
+    pricePerLb: 6.5,
+    priceLow: 4.5,
+    priceHigh: 9.15,
+    yieldPct: 63,
+    mixPct: 6,
+    alternatives: "Fresh (raw) linguica instead of smoked; thin 'calabresa fina'. Pork linguica vs. calabresa naming varies by importer. No IMPS number applies.",
+    priceBasis: "Public listings: smoked calabresa 5 lb $42.99 ($8.60/lb), smoked linguica 5 lb $9.15/lb. Case pricing is usually lower.",
+  },
+  {
+    id: "lombo",
+    menuName: "Lombo de Porco com Queijo",
+    english: "Parmesan pork loin",
+    orderGuideName: "Pork, Loin, Boneless, Center-Cut, 11 Ribs (parmesan-crusted in house)",
+    imps: "414",
+    pack: "Vac-pack, 6-9 lb each; about 30 lb case",
+    grade: "Fresh, USDA inspected",
+    caseLb: 30,
+    pricePerLb: 2.4,
+    priceLow: 1.9,
+    priceHigh: 3,
+    yieldPct: 62,
+    mixPct: 5,
+    alternatives: "413 whole boneless loin (long cut) is the same muscle, longer. Bone-in 410 loin is cheaper per lb with a lower yield. Pork loin chops (parmesan 'chops') are cut from the same loin.",
+    priceBasis: "Estimated from USDA 12/2/2026 pork loin cutouts (bone-in 1/4 trimmed loin $0.72/lb FOB; bone-in center-cut loin $1.23-1.28/lb FOB) plus boning. Low confidence.",
+  },
+  {
+    id: "frango",
+    menuName: "Frango com Bacon",
+    english: "Bacon-wrapped chicken",
+    orderGuideName: "Chicken, Thigh, Boneless Skinless, Fresh + Bacon, Layout, 14/16 (wrap in house)",
+    imps: "",
+    pack: "Thighs: 40 lb case. Bacon: 15 lb case, 14-16 slices/lb",
+    grade: "USDA Grade A poultry",
+    caseLb: 40,
+    pricePerLb: 3.1,
+    priceLow: 2.6,
+    priceHigh: 4,
+    yieldPct: 70,
+    mixPct: 6,
+    alternatives: "Boneless skinless breast (USDA FOB $1.16/lb) is what Texas de Brazil uses; thigh (FOB $1.57/lb) stays juicier on the spit. Price shown is a blend of about 85% thigh ($2.60) and 15% bacon ($6.00) by weight.",
+    priceBasis: "USDA weekly chicken report 11/23-27/2026: B/S thighs $1.57/lb, B/S breast $1.16/lb FOB. Bacon from public listings ($3.20-7.78/lb).",
+  },
+  {
+    id: "coxa",
+    menuName: "Coxa de Frango",
+    english: "Chicken drumstick",
+    orderGuideName: "Chicken, Drumstick, Fresh, Bone-In, Skin-On",
+    imps: "",
+    pack: "40 lb case, bulk fresh",
+    grade: "USDA Grade A poultry",
+    caseLb: 40,
+    pricePerLb: 1.25,
+    priceLow: 0.95,
+    priceHigh: 1.7,
+    yieldPct: 46,
+    mixPct: 5,
+    alternatives: "Leg quarters (bulk, $0.53/lb FOB) cut in house; drumettes (Texas de Brazil serves parmesan drumettes).",
+    priceBasis: "USDA weekly chicken report 11/23-27/2026: drumsticks $0.58/lb FOB; delivered is usually about double.",
+  },
+  {
+    id: "leglamb",
+    menuName: "Perna de Cordeiro",
+    english: "Leg of lamb",
+    orderGuideName: "Lamb, Leg, Boneless, Tied",
+    imps: "234",
+    pack: "Vac-pack, 7-9 lb each; about 20 lb case",
+    grade: "USDA Choice or imported (Australia/NZ)",
+    caseLb: 20,
+    pricePerLb: 11.5,
+    priceLow: 9.5,
+    priceHigh: 13,
+    yieldPct: 61,
+    mixPct: 4,
+    alternatives: "Bone-in leg 233A trotter-off ($6.61/lb FOB, about 45% yield) is cheaper per cooked lb only if you carve it well; 233C/233D semi-boneless sit in between.",
+    priceBasis: "USDA 5-day lamb report 12/2/2026: 234 leg, boneless, tied $10.05/lb FOB; 233A $6.61/lb.",
+  },
+  {
+    id: "lambchops",
+    menuName: "Costela de Cordeiro",
+    english: "Lamb chops (rib chops)",
+    orderGuideName: "Lamb, Rack, Chined (cut to rib chops)",
+    imps: "204A",
+    pack: "Frozen or fresh racks, 2.5-4.5 lb each; 20 lb case",
+    grade: "Imported (Australia/NZ) or USDA",
+    caseLb: 20,
+    pricePerLb: 19,
+    priceLow: 16,
+    priceHigh: 23,
+    yieldPct: 48,
+    mixPct: 3,
+    alternatives: "204 rack, 8-rib ($14.41/lb FOB) is cheaper; 204C frenched ($29.56/lb FOB) costs the most. In Brazil 'costela de cordeiro' is lamb breast ribs (IMPS 209A, about $9.88/lb FOB), a much cheaper cut. Pre-cut frozen rib chops about $18/lb.",
+    priceBasis: "USDA 12/2/2026: 204A rack chined $17.99/lb FOB, 204 medium $14.41/lb. Public listing: frozen rack case $404.57 / 20 lb.",
+  },
+  {
+    id: "shrimp",
+    menuName: "Grilled Shrimp",
+    english: "Shrimp",
+    orderGuideName: "Shrimp, White, Raw, Peeled & Deveined, Tail-On, 21/25 Count, IQF",
+    imps: "",
+    pack: "5 x 2 lb bags = 10 lb case",
+    grade: "Count size: 21/25 (16/20 for a bigger skewer)",
+    caseLb: 10,
+    pricePerLb: 9.5,
+    priceLow: 7.4,
+    priceHigh: 12,
+    yieldPct: 82,
+    mixPct: 5,
+    alternatives: "16/20 count costs more ($8.79-17.58/lb listed) and gives bigger bites; 26/30 is smaller and cheaper. Check net weight: IQF glaze can be 10-20% of the labeled weight. Gulf wild-caught costs more than imported farmed.",
+    priceBasis: "Public listings: 21/25 P&D tail-on 10 lb $73.91 ($7.39/lb); 16/20 5x2 lb $87.90 ($8.79/lb).",
+  },
+];
+
+export const MEAT_IDS = MEATS.map((m) => m.id);
+export const RODIZIO_PRICE = 69.95;
+/** Researched starting point for total cooked (edible) meat per rodizio guest, in ounces. */
+export const DEFAULT_COOKED_OZ = 16;
+/** The default mix as a map. */
+export const defaultMix = (): Record<string, number> => Object.fromEntries(MEATS.map((m) => [m.id, m.mixPct]));
