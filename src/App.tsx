@@ -16,6 +16,7 @@ import { currentAlerts, meatName } from "./lib/invoice";
 
 const LABOR = "https://oregoncane.github.io/labor-tracker-demo/";
 const FOOD = "https://oregoncane.github.io/food-cost-demo/";
+const CLABOR = "https://oregoncane.github.io/churrasco-labor-tracker-demo/";
 const NAV = [
   ["order-guide", "Order guide"],
   ["consumption", "Consumption"],
@@ -46,7 +47,8 @@ export default function App() {
               <span className="text-lg font-semibold tracking-tight">Churrasco Meat Cost</span>
             </div>
             <div className="flex items-center gap-3">
-              <a href={LABOR} className="hidden text-sm font-medium text-emerald-700 hover:underline sm:inline dark:text-emerald-400">Labor Tracker demo &rarr;</a>
+              <a href={CLABOR} className="hidden text-sm font-medium text-emerald-700 hover:underline sm:inline dark:text-emerald-400">Churrasco Labor demo &rarr;</a>
+              <a href={LABOR} className="hidden text-sm font-medium text-emerald-700 hover:underline lg:inline dark:text-emerald-400">Labor Tracker demo &rarr;</a>
               <a href={FOOD} className="hidden text-sm font-medium text-emerald-700 hover:underline md:inline dark:text-emerald-400">Food Cost Tracker demo &rarr;</a>
               <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-amber-800 dark:bg-amber-950 dark:text-amber-300">Live demo</span>
             </div>
@@ -106,6 +108,7 @@ export default function App() {
           <p>Everything runs in your browser. Numbers you enter are saved only in this browser&apos;s local storage; nothing is uploaded.</p>
           <p className="mt-1">
             Also try the{" "}
+            <a href={CLABOR} className="font-medium text-emerald-700 hover:underline dark:text-emerald-400">Churrasco Labor Tracker demo</a> (same restaurant), the{" "}
             <a href={LABOR} className="font-medium text-emerald-700 hover:underline dark:text-emerald-400">Labor Tracker demo</a> and the{" "}
             <a href={FOOD} className="font-medium text-emerald-700 hover:underline dark:text-emerald-400">Food Cost Tracker demo</a>.
           </p>

@@ -4,7 +4,7 @@ Interactive demo of a food cost, inventory and ordering guide for a Brazilian st
 
 **Live demo:** https://oregoncane.github.io/churrasco-meat-cost-demo/
 
-Companion demos: [Labor Tracker](https://oregoncane.github.io/labor-tracker-demo/) and [Food Cost Tracker](https://oregoncane.github.io/food-cost-demo/).
+Companion demos: [Churrasco Labor Tracker](https://oregoncane.github.io/churrasco-labor-tracker-demo/) (same restaurant), [Labor Tracker](https://oregoncane.github.io/labor-tracker-demo/) and [Food Cost Tracker](https://oregoncane.github.io/food-cost-demo/).
 
 All starting data is **sample data** for a made-up restaurant (about 5,000 rodizio guests a month at $69.95), and all prices are **estimates** from public sources, not invoices. Everything runs in your browser. Numbers you enter are saved only in your browser's localStorage; nothing is uploaded.
 
