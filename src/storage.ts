@@ -95,7 +95,10 @@ export function loadState(): AppState {
     const hasNightly = Object.prototype.hasOwnProperty.call(p, "nightly");
     let nightly = hasNightly ? sanitizeNightly(p.nightly) : emptyNightly();
     let allInvoices = invoices;
-    if (!hasNightly && records.length > 0 && records.every((r) => r.sample)) {
+    const sampleOnly = records.length > 0 && records.every((r) => r.sample);
+    // Re-seed when a sample-only session has no nights, or only coverless sample nights from the previous demo.
+    const staleSampleNights = sampleOnly && nightly.counts.length > 0 && nightly.counts.every((c) => c.sample && !c.covers);
+    if (sampleOnly && (!hasNightly || staleSampleNights)) {
       const seeded = sampleNightly(localToday(), { ...config, prices }, invoices.filter((i) => !i.id.startsWith("sample-nightly-")));
       nightly = { counts: seeded.counts, includeRibs: false };
       allInvoices = [...invoices.filter((i) => !i.id.startsWith("sample-nightly-")), ...seeded.invoices];

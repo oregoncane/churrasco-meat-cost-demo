@@ -97,7 +97,7 @@ export default function App() {
             </div>
           )}
 
-          <NightlyCard state={state} />
+          <NightlyCard {...ctx} />
           <PriceAlerts {...ctx} />
           <OrderGuide {...ctx} />
           <Consumption {...ctx} />

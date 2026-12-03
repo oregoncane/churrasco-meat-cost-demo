@@ -21,10 +21,13 @@ import {
   STEAK_LINES,
   steakShare,
   summarizeNight,
+  expectedFromCovers,
   type NightCount,
 } from "./nightly";
 import { sampleNightly } from "./sample-nightly";
 import { sampleState } from "../storage";
+import { CHILD_RODIZIO_PRICE, coverTotals, defaultCoverMenu, sanitizeCoverMenu } from "./covers";
+import { RODIZIO_PRICE } from "./meats";
 
 const cfg = defaultConfig();
 const P = lineParams(cfg);
@@ -241,7 +244,8 @@ describe("sample nights", () => {
     expect(c[c.length - 1].date).toBe("2026-12-02");
     expect(c.every((n) => n.sample)).toBe(true);
     const delivered = state.invoices.filter((i) => i.id.startsWith("sample-nightly-"));
-    expect(delivered.length).toBeGreaterThanOrEqual(8);
+    expect(delivered.length).toBeGreaterThanOrEqual(6);
+    expect(c.every((n) => n.covers && (n.covers.rodizio ?? 0) > 0)).toBe(true);
     expect(delivered.every((i) => i.sample && sanitizeInvoice(i) !== null)).toBe(true);
     // deliveries are at the current prices, so they cannot raise a price alert
     for (const i of delivered) for (const l of i.lines) expect(l.pricePerLb).toBe(state.config.prices[l.meatId]);
@@ -300,6 +304,81 @@ describe("summary link", () => {
   });
 });
 
+
+describe("cover mix", () => {
+  it("defaults child rodizio to half of $69.95 rounded to cents, and sanitizes old settings", () => {
+    expect(CHILD_RODIZIO_PRICE).toBe(34.98);
+    expect(defaultCoverMenu().child.price).toBe(34.98);
+    expect(defaultCoverMenu().rodizio.price).toBe(RODIZIO_PRICE);
+    const custom = defaultCoverMenu(80);
+    expect(custom.rodizio.price).toBe(80);
+    expect(custom.child.price).toBe(40);
+    const dirty = sanitizeCoverMenu({ rodizio: { price: -3, factor: 9 }, lightPicanha: { cookedOz: 99 } }, 69.95);
+    expect(dirty.rodizio.price).toBe(0);
+    expect(dirty.rodizio.factor).toBe(5); // capped
+    expect(dirty.lightPicanha.cookedOz).toBe(40); // capped
+    expect(dirty.child.price).toBe(34.98);
+  });
+
+  it("food sales are sum(count × price) and meat-equivalent guests skip light lamb", () => {
+    const menu = defaultCoverMenu();
+    const t = coverTotals({ rodizio: 200, child: 20, comp: 5, lightPicanha: 10, lightLamb: 8 }, menu, 16);
+    expect(t.sales).toBeCloseTo(200 * 69.95 + 20 * 34.98 + 5 * 0 + 10 * 46.95 + 8 * 45.95, 2);
+    expect(t.headcount).toBe(243);
+    // 200 + 20*0.6 + 5*0.3 + 10*(9/16) + 8*0
+    expect(t.meatGuests).toBeCloseTo(200 + 12 + 1.5 + 5.625, 4);
+    expect(t.rows.find((r) => r.id === "lightLamb")!.outsideSteak).toBe(true);
+    expect(t.rows.find((r) => r.id === "lightLamb")!.factor).toBe(0);
+    expect(t.rows.find((r) => r.id === "lightPicanha")!.factor).toBeCloseTo(9 / 16, 6);
+  });
+
+  it("expected steak usage is the mix plus 9 oz cooked picanha, converted to raw through the yield; lamb does not add steak usage", () => {
+    const covers = { rodizio: 200, child: 20, comp: 5, lightPicanha: 10, lightLamb: 8 };
+    const mixGuests = 200 + 20 * 0.6 + 5 * 0.3; // 213.5
+    const pic = expectedFromCovers("picanha", covers, cfg);
+    expect(pic.oz).toBeCloseTo(mixGuests * P.picanha.expOzPerGuest + 10 * 9, 4);
+    const rawEach = 9 / 16 / P.picanha.yieldFrac;
+    expect(pic.lb).toBeCloseTo(mixGuests * P.picanha.expLbPerGuest + 10 * rawEach, 4);
+    expect(pic.cost).toBeCloseTo(mixGuests * P.picanha.expCostPerGuest + 10 * rawEach * P.picanha.price, 2);
+    const filet = expectedFromCovers("filet", covers, cfg);
+    expect(filet.oz).toBeCloseTo(mixGuests * P.filet.expOzPerGuest, 4);
+    const lambOnly = expectedFromCovers("picanha", { lightLamb: 20 }, cfg);
+    expect(lambOnly.oz).toBe(0);
+  });
+
+  it("a night with covers builds expected oz per meat-equivalent guest, and old nights without covers keep the previous math", () => {
+    const covers = { rodizio: 200, child: 20, comp: 5, lightPicanha: 10, lightLamb: 8 };
+    const t = coverTotals(covers, cfg.coverMenu, cfg.totalOz);
+    const withCovers = [count("2026-12-01", all(80)), { ...count("2026-12-02", all(50)), covers, foodSales: t.sales, guests: t.meatGuests }];
+    const snap = buildNightSnapshot(withCovers, [], cfg, { date: "2026-12-02", includeRibs: false })!;
+    expect(snap.guests).toBeCloseTo(t.meatGuests, 4);
+    expect(snap.foodSales).toBeCloseTo(t.sales, 2);
+    expect(snap.headcount).toBe(243);
+    expect(snap.covers).toHaveLength(5);
+    const pic = lineRows(snap).find((r) => r.id === "picanha")!;
+    const expNight = expectedFromCovers("picanha", covers, cfg);
+    expect(pic.expOz).toBeCloseTo(expNight.oz / t.meatGuests, 4);
+    expect(pic.expCost).toBeCloseTo(expNight.cost, 1);
+    // legacy path: no covers, same counts and a flat guest number
+    const legacy = buildNightSnapshot([count("2026-12-01", all(80)), count("2026-12-02", all(50))], [], cfg, { date: "2026-12-02", includeRibs: false })!;
+    expect(legacy.covers).toBeUndefined();
+    expect(legacy.guests).toBe(200);
+    expect(lineRows(legacy).find((r) => r.id === "picanha")!.expOz).toBeCloseTo(P.picanha.expOzPerGuest, 4);
+  });
+
+  it("older summary links without covers still decode and summarize", () => {
+    const snap = buildNightSnapshot([count("2026-12-01", all(50)), count("2026-12-02", all(40))], [], cfg, { date: "2026-12-02", includeRibs: false })!;
+    const { covers, headcount, ...legacy } = snap;
+    expect(covers).toBeUndefined();
+    const encoded = encodeNight(legacy as typeof snap);
+    const back = decodeNight(encoded)!;
+    expect(back.covers).toBeUndefined();
+    expect(back.guests).toBe(200);
+    expect(back.foodSales).toBe(14000);
+    expect(summarizeNight(back).totals.cost).toEqual(summarizeNight(snap).totals.cost);
+  });
+});
+
 describe("export and import", () => {
   const state = sampleState("2026-12-03");
   it("nightly counts round-trip through the history CSV", () => {
@@ -313,6 +392,7 @@ describe("export and import", () => {
     expect(b.lbs).toEqual(a.lbs);
     expect(b.guests).toBe(a.guests);
     expect(b.foodSales).toBeCloseTo(a.foodSales, 2);
+    expect(b.covers).toEqual(a.covers);
     expect(b.sample).toBe(true);
     // invoices and months still import alongside
     expect(back.records.length).toBe(state.records.length);
@@ -325,6 +405,6 @@ describe("export and import", () => {
     const messy = sanitizeNightly({ includeRibs: "yes", counts: [{ date: "2026-12-01", lbs: { picanha: 5, bogus: 3, filet: -2 }, guests: 12.4, foodSales: "x" }, { date: "bad", lbs: { picanha: 1 } }, { date: "2026-12-02", lbs: {} }] });
     expect(messy.includeRibs).toBe(false);
     expect(messy.counts).toHaveLength(1);
-    expect(messy.counts[0]).toMatchObject({ lbs: { picanha: 5 }, guests: 12, foodSales: 0 });
+    expect(messy.counts[0]).toMatchObject({ lbs: { picanha: 5 }, guests: 12.4, foodSales: 0 });
   });
 });

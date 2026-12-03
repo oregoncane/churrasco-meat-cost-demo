@@ -23,18 +23,24 @@ describe("nightly count page", () => {
     for (const [label, v] of [["Picanha", "70"], ["Filet mignon", "30"], ["Beef ancho", "40"], ["Fraldinha", "45"], ["Top sirloin butt", "100"]] as const) {
       fireEvent.change(screen.getByLabelText(`${label} count in lb`), { target: { value: v } });
     }
-    fireEvent.change(screen.getByLabelText("Food sales"), { target: { value: "18500" } });
-    fireEvent.change(screen.getByLabelText("Guests"), { target: { value: "240" } });
+    for (const [label, v] of [["Rodizio", "200"], ["Child rodizio", "20"], ["Comp child", "5"], ["Light picanha", "10"], ["Light lamb", "8"]] as const) {
+      fireEvent.change(screen.getByLabelText(`${label} covers`), { target: { value: v } });
+    }
     fireEvent.click(screen.getByText(/Save the night|Save changes/));
     const saved = JSON.parse(localStorage.getItem("churrasco-meat-cost-demo:v1")!);
     const mine = saved.nightly.counts.filter((c: { sample?: boolean }) => !c.sample);
     expect(mine).toHaveLength(1);
-    expect(mine[0]).toMatchObject({ guests: 240, foodSales: 18500 });
+    const sales = 200 * 69.95 + 20 * 34.98 + 10 * 46.95 + 8 * 45.95;
+    const meatGuests = 200 + 20 * 0.6 + 5 * 0.3 + 10 * (9 / 16);
+    expect(mine[0].foodSales).toBeCloseTo(sales, 2);
+    expect(mine[0].covers).toMatchObject({ rodizio: 200, child: 20, comp: 5, lightPicanha: 10, lightLamb: 8 });
     const enc = nightFromHash(window.location.hash);
     expect(enc).not.toBeNull();
     const snap = decodeNight(enc!)!;
-    expect(snap.guests).toBe(240);
-    expect(snap.foodSales).toBe(18500);
+    expect(snap.foodSales).toBeCloseTo(sales, 2);
+    expect(snap.guests).toBeCloseTo(meatGuests, 1);
+    expect(snap.headcount).toBe(243);
+    expect(snap.covers?.map((c: { id: string }) => c.id)).toEqual(["rodizio", "child", "comp", "lightPicanha", "lightLamb"]);
   });
 });
 
@@ -48,5 +54,6 @@ describe("summary page", () => {
     expect(document.querySelector('a[href="#/count"]')).toBeTruthy();
     expect(document.getElementById("nightly")).toBeTruthy();
     expect(document.querySelector('a[href^="#/night/"]')).toBeTruthy();
+    expect(screen.getByText(/Cover prices/)).toBeTruthy();
   });
 });

@@ -83,7 +83,7 @@ function PeriodCard({ p }: { p: PeriodStats }) {
       <div className="mt-3 divide-y divide-zinc-100 text-sm tabular-nums dark:divide-zinc-800">
         <div className={row}><span>Expected</span><span>{money0(p.expCost)} · {pct1(p.expCostPct)}</span></div>
         <div className={row}><span>Cost per guest</span><span>{p.costPerGuest === null ? "n/a" : money2(p.costPerGuest)} <span className="text-zinc-500">(exp {p.expCostPerGuest === null ? "n/a" : money2(p.expCostPerGuest)})</span></span></div>
-        <div className={row}><span>Lb per guest</span><span>{p.lbsPerGuest === null ? "n/a" : p.lbsPerGuest.toFixed(2)} <span className="text-zinc-500">({p.guests.toLocaleString("en-US")} guests, {Math.round(p.lbs).toLocaleString("en-US")} lb)</span></span></div>
+        <div className={row}><span>Lb per guest</span><span>{p.lbsPerGuest === null ? "n/a" : p.lbsPerGuest.toFixed(2)} <span className="text-zinc-500">({p.guests.toLocaleString("en-US", { maximumFractionDigits: 1 })} meat-eq. guests{p.headcount && p.headcount !== p.guests ? ` · ${p.headcount.toLocaleString("en-US")} covers` : ""}, {Math.round(p.lbs).toLocaleString("en-US")} lb)</span></span></div>
         {p.budget !== null ? (
           <>
             <div className={row}><span>Steak budget to date</span><span>{money0(p.budget)} · {pct1(p.budgetPct)}</span></div>
@@ -175,7 +175,9 @@ export default function NightSummaryPage({ snapshot, backHref }: { snapshot: Nig
           <div className="text-xs font-semibold uppercase tracking-widest text-emerald-700 dark:text-emerald-400 print:text-emerald-800">Daily steak cost</div>
           <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl print:text-2xl">{snapshot.restaurant}</h1>
           <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400 print:text-zinc-700">
-            {longDayLabel(snapshot.date)} · {snapshot.guests.toLocaleString("en-US")} guests · {money0(snapshot.foodSales)} food sales
+            {longDayLabel(snapshot.date)} · {snapshot.covers?.length
+              ? `${(snapshot.headcount ?? snapshot.guests).toLocaleString("en-US")} covers (${snapshot.guests.toLocaleString("en-US", { maximumFractionDigits: 1 })} meat-equivalent guests)`
+              : `${snapshot.guests.toLocaleString("en-US")} guests`} · {money0(snapshot.foodSales)} food sales
             {snapshot.sample && <span className={`ml-2 rounded-full px-2 py-0.5 text-xs font-semibold ${toneBadge.warning}`}>Sample data</span>}
           </p>
         </div>
@@ -195,16 +197,56 @@ export default function NightSummaryPage({ snapshot, backHref }: { snapshot: Nig
           </p>
         )}
 
+        {snapshot.covers && snapshot.covers.length > 0 && (
+          <section id="ns-covers" className={card} aria-labelledby="ns-covers-h">
+            <h2 id="ns-covers-h" className="text-base font-semibold">Cover mix</h2>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">Food sales = covers × price. Expected steak usage is built from this mix. Meat-equivalent guests drive oz/guest and cost/guest. Light lamb is in sales only.</p>
+            <div className="mt-2 overflow-x-auto print:overflow-visible">
+              <table className="w-full text-sm print:text-xs">
+                <thead>
+                  <tr className="border-b border-zinc-200 text-xs font-medium uppercase tracking-wide text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">
+                    <th className="py-2 pr-2 text-left">Category</th>
+                    <th className="px-2 py-2 text-right">Covers</th>
+                    <th className="px-2 py-2 text-right">Price</th>
+                    <th className="px-2 py-2 text-right">Sales</th>
+                    <th className="px-2 py-2 text-left">Usage</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                  {snapshot.covers.map((c) => (
+                    <tr key={c.id}>
+                      <td className="py-2 pr-2 font-medium">{c.label}</td>
+                      <td className="px-2 py-2 text-right tabular-nums">{c.count.toLocaleString("en-US")}</td>
+                      <td className="px-2 py-2 text-right tabular-nums">{money2(c.price)}</td>
+                      <td className="px-2 py-2 text-right tabular-nums">{money2(c.sales)}</td>
+                      <td className="px-2 py-2 text-left text-xs text-zinc-600 dark:text-zinc-400">{c.outsideSteak ? `${c.cookedOz ?? 9} oz lamb, not in the steak count` : c.cookedOz ? `${c.cookedOz} oz cooked picanha` : `${Math.round(c.factor * 100)}% of the steak mix`}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr className="border-t-2 border-zinc-300 font-semibold dark:border-zinc-600">
+                    <td className="py-2 pr-2">Total</td>
+                    <td className="px-2 py-2 text-right tabular-nums">{(snapshot.headcount ?? snapshot.covers.reduce((a, c) => a + c.count, 0)).toLocaleString("en-US")}</td>
+                    <td />
+                    <td className="px-2 py-2 text-right tabular-nums">{money2(snapshot.foodSales)}</td>
+                    <td className="px-2 py-2 text-left font-normal text-xs">{snapshot.guests.toLocaleString("en-US", { maximumFractionDigits: 1 })} meat-equivalent guests</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </section>
+        )}
+
         <section className="grid grid-cols-2 gap-3 lg:grid-cols-4 print:grid-cols-4 print:gap-2" aria-label="Key numbers">
           <Kpi label="Steak cost" value={money0(t.cost)} detail={`Expected ${money0(t.expCost)} · ${signedPct1(t.varPct)}`} tone={costTone} />
           <Kpi label="% of food sales" value={pct1(t.costPct)} detail={snapshot.foodSales > 0 ? `Expected ${pct1(t.expCost / snapshot.foodSales)}` : undefined} tone={costTone} />
-          <Kpi label="Cost per guest" value={t.costPerGuest === null ? "n/a" : money2(t.costPerGuest)} detail={t.expCostPerGuest === null ? undefined : `Expected ${money2(t.expCostPerGuest)}`} tone={costTone} />
+          <Kpi label="Cost per guest" value={t.costPerGuest === null ? "n/a" : money2(t.costPerGuest)} detail={(t.expCostPerGuest === null ? "" : `Expected ${money2(t.expCostPerGuest)}`) + (snapshot.covers?.length ? " · meat-eq. guest" : "")} tone={costTone} />
           <Kpi label="Variance vs expected" value={signedMoney0(t.varAmt)} detail={`${Math.round(t.lbs).toLocaleString("en-US")} lb used${t.lbsPerGuest === null ? "" : ` · ${t.lbsPerGuest.toFixed(2)} lb/guest`}`} tone={costTone} />
         </section>
 
         <section className={card} aria-labelledby="ns-table">
           <h2 id="ns-table" className="text-base font-semibold">Steak by steak</h2>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">Used = last count + received − tonight. $ at current $/lb. Oz per guest is cooked weight (used lb × yield ÷ guests) against the consumption setup; flagged beyond ±{snapshot.flagPct}%.</p>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">Used = last count + received − tonight. $ at current $/lb. Oz per guest is cooked weight (used lb × yield ÷ meat-equivalent guests) against expected usage built from tonight&apos;s cover mix; flagged beyond ±{snapshot.flagPct}%.</p>
           <div className="mt-2 overflow-x-auto print:overflow-visible">
             <table className="w-full min-w-[44rem] text-sm print:min-w-0 print:text-xs">
               <thead>
@@ -255,7 +297,7 @@ export default function NightSummaryPage({ snapshot, backHref }: { snapshot: Nig
               </tfoot>
             </table>
           </div>
-          {!snapshot.includeRibs && <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">Beef ribs are not counted (optional; switch it on from the count page). The top sirloin butt line covers alcatra, carne com alho and parmesan beef together.</p>}
+          <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">{!snapshot.includeRibs ? "Beef ribs are not counted (optional; switch it on from the count page). The top sirloin butt line covers alcatra, carne com alho and parmesan beef together. " : ""}{snapshot.covers?.some((c) => c.outsideSteak && c.count > 0) ? "Light lamb sales are in food sales; lamb usage is outside the steak count (leg of lamb and lamb chops are not a steak line)." : ""}</p>
         </section>
 
         <section aria-labelledby="ns-periods" className="space-y-3 print:break-inside-avoid">

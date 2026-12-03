@@ -15,6 +15,7 @@ import { compressToEncodedURIComponent, decompressFromEncodedURIComponent } from
 import { cookedOzPerGuest, rawLbPerGuest, OZ_PER_LB, type Budget, type Config } from "./calc";
 import { MEATS } from "./meats";
 import type { PostedInvoice } from "./invoice";
+import { COVER_DEFS, COVER_IDS, coverTotals, hasCovers, sanitizeCoverCounts, type CoverCounts, type CoverId, type CoverRow } from "./covers";
 
 /* ------------------------------------------------------------------ dates */
 
@@ -113,7 +114,10 @@ export type NightCount = {
   /** How each row was typed, so it can be edited again. */
   entry?: Record<string, CountEntry>;
   foodSales: number;
+  /** Meat-equivalent guests when `covers` is set; otherwise the typed guest count (legacy nights). */
   guests: number;
+  /** Cover counts by menu category. Absent on nights saved before covers existed. */
+  covers?: Record<CoverId, number>;
   sample?: boolean;
 };
 
@@ -123,6 +127,43 @@ export const emptyNightly = (): NightlyState => ({ counts: [], includeRibs: fals
 export const sortCounts = (c: NightCount[]) => [...c].sort((a, b) => a.date.localeCompare(b.date));
 export const countOn = (counts: NightCount[], date: string) => counts.find((c) => c.date === date) ?? null;
 export const lastCountBefore = (counts: NightCount[], date: string) => sortCounts(counts).filter((c) => c.date < date).pop() ?? null;
+
+/** Sales, headcount and meat-equivalent guests for a night: from covers when present, else the stored totals. */
+export function nightSales(c: NightCount, cfg: Config) {
+  if (hasCovers(c.covers)) return coverTotals(c.covers, cfg.coverMenu, cfg.totalOz);
+  return { sales: c.foodSales, headcount: c.guests, meatGuests: c.guests, rows: [] as CoverRow[] };
+}
+
+/**
+ * Expected cooked oz, raw lb and $ for one steak line from tonight's covers.
+ * Mix covers scale the consumption setup; light picanha adds its cooked ounces to picanha only
+ * (raw lb = cooked oz / 16 / picanha yield). Light lamb does not add steak usage.
+ */
+export function expectedFromCovers(lineId: string, covers: CoverCounts, cfg: Config): { oz: number; lb: number; cost: number } {
+  const p = lineParams(cfg)[lineId];
+  if (!p) return { oz: 0, lb: 0, cost: 0 };
+  let oz = 0, lb = 0, cost = 0;
+  const menu = cfg.coverMenu;
+  for (const def of COVER_DEFS) {
+    const n = covers[def.id] ?? 0;
+    if (n <= 0) continue;
+    if (def.kind === "mix") {
+      const f = menu[def.id]?.factor ?? def.defaultFactor ?? 0;
+      oz += n * f * p.expOzPerGuest;
+      lb += n * f * p.expLbPerGuest;
+      cost += n * f * p.expCostPerGuest;
+    } else if (def.lineId === lineId) {
+      const cooked = menu[def.id]?.cookedOz ?? def.defaultCookedOz ?? 0;
+      const raw = p.yieldFrac > 0 ? cooked / OZ_PER_LB / p.yieldFrac : 0;
+      oz += n * cooked;
+      lb += n * raw;
+      cost += n * raw * p.price;
+    }
+  }
+  return { oz, lb, cost };
+}
+
+
 
 /** Pounds received on invoices dated after `fromExclusive` through `toInclusive`, for one steak line. */
 export function receivedLbs(invoices: PostedInvoice[], line: SteakLine, fromExclusive: string | null, toInclusive: string): number {
@@ -156,7 +197,7 @@ export type SnapLine = {
   tonight: number | null;
 };
 
-export type DayPoint = { d: string; lbs: number; cost: number; exp: number; guests: number; sales: number; est?: boolean };
+export type DayPoint = { d: string; lbs: number; cost: number; exp: number; guests: number; sales: number; headcount?: number; est?: boolean };
 
 export type BudgetInfo = { mode: Budget["mode"]; value: number; share: number; daysInMonth: number };
 
@@ -170,6 +211,10 @@ export type NightSnapshot = {
   lines: SnapLine[];
   guests: number;
   foodSales: number;
+  /** Headcount (sum of covers). Absent on older links; then it equals `guests`. */
+  headcount?: number;
+  /** Cover mix frozen into the link. Absent on older links that only had guests and food sales. */
+  covers?: CoverRow[];
   /** Date of the previous count, or null for the first count. */
   prevDate: string | null;
   /** Days between the previous count and tonight (1 = normal). */
@@ -206,7 +251,16 @@ export function nightDetail(counts: NightCount[], invoices: PostedInvoice[], cfg
       tonight: night.lbs[l.id] ?? null,
     };
   });
-  return { night, prev, span, lines };
+  const sales = nightSales(night, cfg);
+  if (hasCovers(night.covers) && sales.meatGuests > 0) {
+    for (const l of lines) {
+      const e = expectedFromCovers(l.id, night.covers!, cfg);
+      l.expOz = r4(e.oz / sales.meatGuests);
+      l.expLbPerGuest = r4(e.lb / sales.meatGuests);
+      l.expCostPerGuest = r4(e.cost / sales.meatGuests);
+    }
+  }
+  return { night, prev, span, lines, sales: sales.sales, guests: sales.meatGuests, headcount: sales.headcount, covers: sales.rows };
 }
 
 /** One day's figures from a night's lines: used lb (per day), cost, expected cost. Lines with a missing count or an impossible one (more left than was available) are skipped. */
@@ -235,9 +289,9 @@ export function dailySeries(counts: NightCount[], invoices: PostedInvoice[], cfg
   for (const c of sortCounts(counts)) {
     const d = nightDetail(counts, invoices, cfg, includeRibs, c.date);
     if (!d || !d.prev) continue;
-    const f = dayFigures(d.lines, c.guests, d.span);
+    const f = dayFigures(d.lines, d.guests, d.span);
     for (let i = d.span - 1; i >= 0; i--) {
-      out.push({ d: addDays(c.date, -i), lbs: f.lbs, cost: f.cost, exp: f.exp, guests: c.guests, sales: c.foodSales, ...(d.span > 1 ? { est: true } : {}) });
+      out.push({ d: addDays(c.date, -i), lbs: f.lbs, cost: f.cost, exp: f.exp, guests: d.guests, sales: d.sales, ...(d.headcount !== d.guests ? { headcount: d.headcount } : {}), ...(d.span > 1 ? { est: true } : {}) });
     }
   }
   return out;
@@ -272,8 +326,10 @@ export function buildNightSnapshot(
     includeRibs: opts.includeRibs,
     flagPct: cfg.flagPct,
     lines: d.lines,
-    guests: d.night.guests,
-    foodSales: d.night.foodSales,
+    guests: d.guests,
+    foodSales: d.sales,
+    ...(d.headcount !== d.guests ? { headcount: d.headcount } : {}),
+    ...(hasCovers(d.night.covers) ? { covers: d.covers } : {}),
     prevDate: d.prev?.date ?? null,
     spanDays: d.span,
     days,
@@ -318,6 +374,7 @@ export type PeriodStats = {
   expCost: number;
   sales: number;
   guests: number;
+  headcount: number;
   lbs: number;
   costPct: number | null;
   expCostPct: number | null;
@@ -352,6 +409,7 @@ export type NightSummary = {
 const money0 = (n: number) => (n < 0 ? "-" : "") + "$" + Math.round(Math.abs(n)).toLocaleString("en-US");
 const money2 = (n: number) => (n < 0 ? "-" : "") + "$" + Math.abs(n).toFixed(2);
 const pct1 = (f: number) => (f * 100).toFixed(1) + "%";
+const formatNum = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: n >= 20 ? 0 : 1 });
 
 export function lineRows(s: NightSnapshot): LineRow[] {
   const span = Math.max(1, s.spanDays);
@@ -396,6 +454,7 @@ function period(s: NightSnapshot, today: DayPoint | null, id: "wtd" | "mtd"): Pe
   const exp = sum(pts.map((p) => p.exp));
   const sales = sum(pts.map((p) => p.sales));
   const guests = sum(pts.map((p) => p.guests));
+  const headcount = sum(pts.map((p) => p.headcount ?? p.guests));
   const lbs = sum(pts.map((p) => p.lbs));
   const elapsed = diffDays(start, s.date) + 1;
   let budget: number | null = null;
@@ -413,6 +472,7 @@ function period(s: NightSnapshot, today: DayPoint | null, id: "wtd" | "mtd"): Pe
     expCost: r2(exp),
     sales: r2(sales),
     guests,
+    headcount,
     lbs: r1(lbs),
     costPct: sales > 0 ? cost / sales : null,
     expCostPct: sales > 0 ? exp / sales : null,
@@ -444,7 +504,7 @@ export function summarizeNight(s: NightSnapshot): NightSummary {
     lbsPerGuest: s.guests > 0 ? lbs / s.guests : null,
     missing: rows.length - known.length,
   };
-  const today: DayPoint | null = known.length ? { d: s.date, lbs: r2(lbs), cost: r2(cost), exp: r2(expCost), guests: s.guests, sales: s.foodSales, ...(s.spanDays > 1 ? { est: true } : {}) } : null;
+  const today: DayPoint | null = known.length ? { d: s.date, lbs: r2(lbs), cost: r2(cost), exp: r2(expCost), guests: s.guests, sales: s.foodSales, ...(s.headcount != null && s.headcount !== s.guests ? { headcount: s.headcount } : {}), ...(s.spanDays > 1 ? { est: true } : {}) } : null;
   // Days spread over a gap before tonight are already in `days` (dailySeries emits them with the counted night).
   const periods = (["wtd", "mtd"] as const).map((id) => period(s, today, id));
   const gap = s.spanDays > 1 && s.prevDate ? { days: s.spanDays, since: s.prevDate } : null;
@@ -461,7 +521,11 @@ export function nightNarrative(s: NightSummary): string {
     return `${longDayLabel(snap.date)}: ${snap.prevDate ? "no steak line has both a last count and a count tonight" : "this is the first count, so usage starts with the next night's count"}.`;
   }
   const dir = t.varPct === null ? "" : Math.abs(t.varPct) < 0.005 ? "right on" : t.varPct > 0 ? `${pct1(t.varPct)} over` : `${pct1(-t.varPct)} under`;
-  parts.push(`Steaks cost ${money0(t.cost)} on ${snap.guests.toLocaleString("en-US")} guests${t.costPct !== null ? ` (${pct1(t.costPct)} of ${money0(snap.foodSales)} food sales, ${money2(t.costPerGuest ?? 0)} a guest)` : ""}${dir ? `, ${dir} the ${money0(t.expCost)} expected` : ""}.`);
+  const guestBit = snap.covers?.length
+    ? `${formatNum(snap.guests)} meat-equivalent guests (${(snap.headcount ?? snap.guests).toLocaleString("en-US")} covers)`
+    : `${snap.guests.toLocaleString("en-US")} guests`;
+  const salesBit = t.costPct !== null ? `, ${pct1(t.costPct)} of ${money0(snap.foodSales)} food sales, ${money2(t.costPerGuest ?? 0)} a guest` : "";
+  parts.push(`Steaks cost ${money0(t.cost)} on ${guestBit}${salesBit}${dir ? `, ${dir} the ${money0(t.expCost)} expected` : ""}.`);
   const off = s.rows.filter((r) => r.flag.kind === "over" || r.flag.kind === "under" || r.flag.kind === "check");
   if (off.length) parts.push(`${off.map((r) => `${r.label} ${r.flag.kind === "check" ? "needs a recount" : r.flag.kind} (${r.varPct === null ? "" : (r.varPct > 0 ? "+" : "") + pct1(r.varPct)})`).join(", ")}.`);
   else parts.push("Every steak is within the flag range.");
@@ -490,6 +554,36 @@ export const nightFromHash = (hash: string): string | null => (hash.startsWith(N
 
 const str = (x: unknown, max = 80) => (typeof x === "string" ? x.slice(0, max) : "");
 const numb = (x: unknown, lo = -1e9, hi = 1e9) => (typeof x === "number" && Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : null);
+
+function sanitizeSnapCovers(raw: unknown): CoverRow[] {
+  if (!Array.isArray(raw)) return [];
+  const out: CoverRow[] = [];
+  for (const c of raw.slice(0, 8)) {
+    const r = (c ?? {}) as Record<string, unknown>;
+    const id = str(r.id, 20) as CoverId;
+    if (!(COVER_IDS as readonly string[]).includes(id)) continue;
+    const count = numb(r.count, 0, 1e6);
+    const price = numb(r.price, 0, 1e5);
+    const sales = numb(r.sales, 0, 1e8);
+    const factor = numb(r.factor, 0, 5);
+    if (count === null || price === null || sales === null || factor === null) continue;
+    const def = COVER_DEFS.find((d) => d.id === id);
+    out.push({
+      id,
+      label: str(r.label, 40) || def?.label || id,
+      count: Math.round(count),
+      price,
+      sales,
+      factor,
+      meatGuests: numb(r.meatGuests, 0, 1e6) ?? r4(count * factor),
+      hint: str(r.hint, 120) || def?.hint || "",
+      ...(numb(r.cookedOz, 0, 40) !== null ? { cookedOz: numb(r.cookedOz, 0, 40)! } : {}),
+      ...(str(r.lineId, 20) ? { lineId: str(r.lineId, 20) } : {}),
+      ...(r.outsideSteak === true ? { outsideSteak: true } : {}),
+    });
+  }
+  return out;
+}
 
 /** Links are untrusted input: validate everything, cap strings and lists. */
 export function sanitizeNight(raw: unknown): NightSnapshot | null {
@@ -531,7 +625,7 @@ export function sanitizeNight(raw: unknown): NightSnapshot | null {
     const guests = numb(r.guests, 0, 1e6);
     const sales = numb(r.sales, 0, 1e8);
     if (!isIso(r.d) || lbs === null || cost === null || exp === null || guests === null || sales === null) continue;
-    days.push({ d: r.d, lbs, cost, exp, guests, sales, ...(r.est ? { est: true } : {}) });
+    days.push({ d: r.d, lbs, cost, exp, guests, sales, ...(numb(r.headcount, 0, 1e6) !== null && numb(r.headcount, 0, 1e6) !== guests ? { headcount: numb(r.headcount, 0, 1e6)! } : {}), ...(r.est ? { est: true } : {}) });
   }
   const b = o.budget as Record<string, unknown> | undefined;
   const mode = b?.mode === "pct" || b?.mode === "dollars" || b?.mode === "perGuest" ? b.mode : null;
@@ -548,6 +642,8 @@ export function sanitizeNight(raw: unknown): NightSnapshot | null {
     lines,
     guests: numb(o.guests, 0, 1e6) ?? 0,
     foodSales: numb(o.foodSales, 0, 1e8) ?? 0,
+    ...(numb(o.headcount, 0, 1e6) !== null ? { headcount: Math.round(numb(o.headcount, 0, 1e6)!) } : {}),
+    ...((covers) => (covers.length ? { covers } : {}))(sanitizeSnapCovers(o.covers)),
     prevDate: isIso(o.prevDate) ? o.prevDate : null,
     spanDays: Math.round(numb(o.spanDays, 1, 366) ?? 1),
     days,
@@ -585,13 +681,14 @@ export function sanitizeNightly(raw: unknown): NightlyState {
     }
     const lbs = pick(r.lbs);
     if (!Object.keys(lbs).length) continue;
-    counts.push({ date: r.date, lbs, manual: pick(r.manual), ...(Object.keys(entry).length ? { entry } : {}), foodSales: numb(r.foodSales, 0, 1e8) ?? 0, guests: Math.round(numb(r.guests, 0, 1e6) ?? 0), ...(r.sample === true ? { sample: true } : {}) });
+    const covers = sanitizeCoverCounts(r.covers);
+    counts.push({ date: r.date, lbs, manual: pick(r.manual), ...(Object.keys(entry).length ? { entry } : {}), foodSales: numb(r.foodSales, 0, 1e8) ?? 0, guests: Math.round((numb(r.guests, 0, 1e6) ?? 0) * 10) / 10, ...(covers ? { covers } : {}), ...(r.sample === true ? { sample: true } : {}) });
   }
   const seen = new Map(counts.map((c) => [c.date, c]));
   return { counts: sortCounts([...seen.values()]), includeRibs: o.includeRibs === true };
 }
 
-export const NIGHTLY_EXPORT_HEADER = ["date", "line_id", "line", "counted_lb", "manual_received_lb", "food_sales", "guests", "include_ribs", "sample"];
+export const NIGHTLY_EXPORT_HEADER = ["date", "line_id", "line", "counted_lb", "manual_received_lb", "food_sales", "guests", "include_ribs", "sample", ...COVER_IDS];
 
 /** Rows for the "# nightly" section of the history CSV: one row per steak line per night. */
 export function nightlyRows(n: NightlyState): (string | number)[][] {
@@ -599,7 +696,7 @@ export function nightlyRows(n: NightlyState): (string | number)[][] {
   for (const c of sortCounts(n.counts)) {
     for (const l of STEAK_LINES) {
       if (c.lbs[l.id] == null) continue;
-      rows.push([c.date, l.id, l.label, c.lbs[l.id], c.manual[l.id] ?? 0, c.foodSales, c.guests, n.includeRibs ? "yes" : "no", c.sample ? "sample" : ""]);
+      rows.push([c.date, l.id, l.label, c.lbs[l.id], c.manual[l.id] ?? 0, c.foodSales, c.guests, n.includeRibs ? "yes" : "no", c.sample ? "sample" : "", ...COVER_IDS.map((id) => c.covers?.[id] ?? "")]);
     }
   }
   return rows;
@@ -610,26 +707,40 @@ export function parseNightlyRows(table: string[][]): NightlyState | null {
   const header = table[0].map((h) => h.trim().toLowerCase().replace(/\s+/g, "_"));
   const idx = (n: string) => header.indexOf(n);
   if (idx("date") < 0 || idx("line_id") < 0 || idx("counted_lb") < 0) return null;
-  const byDate = new Map<string, { lbs: Record<string, number>; manual: Record<string, number>; foodSales: number; guests: number; sample: boolean }>();
+  const colOf = (id: CoverId) => {
+    const snake = id.replace(/[A-Z]/g, (m) => "_" + m.toLowerCase());
+    const i = idx(id.toLowerCase());
+    return i >= 0 ? i : idx(snake);
+  };
+  const byDate = new Map<string, { lbs: Record<string, number>; manual: Record<string, number>; foodSales: number; guests: number; sample: boolean; covers: Record<CoverId, number> }>();
   let includeRibs = false;
   for (const cells of table.slice(1)) {
     const date = cells[idx("date")]?.trim();
     const id = cells[idx("line_id")]?.trim();
     const lb = Number(cells[idx("counted_lb")]);
     if (!isIso(date) || !LINE_IDS.includes(id) || !Number.isFinite(lb) || lb < 0) continue;
-    const n = byDate.get(date) ?? { lbs: {}, manual: {}, foodSales: 0, guests: 0, sample: false };
+    const n = byDate.get(date) ?? { lbs: {}, manual: {}, foodSales: 0, guests: 0, sample: false, covers: {} as Record<CoverId, number> };
     n.lbs[id] = lb;
     const m = Number(cells[idx("manual_received_lb")]);
     if (Number.isFinite(m) && m > 0) n.manual[id] = m;
     const fs = Number(cells[idx("food_sales")]);
     const g = Number(cells[idx("guests")]);
     if (Number.isFinite(fs) && fs >= 0) n.foodSales = fs;
-    if (Number.isFinite(g) && g >= 0) n.guests = Math.round(g);
+    if (Number.isFinite(g) && g >= 0) n.guests = Math.round(g * 10) / 10;
     if ((cells[idx("sample")] ?? "").trim().toLowerCase() === "sample") n.sample = true;
     if ((cells[idx("include_ribs")] ?? "").trim().toLowerCase() === "yes") includeRibs = true;
+    for (const cid of COVER_IDS) {
+      const i = colOf(cid);
+      if (i < 0) continue;
+      const v = Number(cells[i]);
+      if (Number.isFinite(v) && v >= 0) n.covers[cid] = Math.round(v);
+    }
     byDate.set(date, n);
   }
-  const counts = sortCounts([...byDate.entries()].map(([date, n]) => ({ date, lbs: n.lbs, manual: n.manual, foodSales: n.foodSales, guests: n.guests, ...(n.sample ? { sample: true } : {}) })));
+  const counts = sortCounts([...byDate.entries()].map(([date, n]) => {
+    const covers = sanitizeCoverCounts(n.covers);
+    return { date, lbs: n.lbs, manual: n.manual, foodSales: n.foodSales, guests: n.guests, ...(covers ? { covers } : {}), ...(n.sample ? { sample: true } : {}) };
+  }));
   return counts.length ? { counts, includeRibs } : null;
 }
 

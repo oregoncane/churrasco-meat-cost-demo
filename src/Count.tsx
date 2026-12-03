@@ -12,12 +12,15 @@ import {
   lastCountBefore,
   lineParams,
   longDayLabel,
+  nightSales,
   nightUrl,
   receivedLbs,
   sortCounts,
   type CountEntry,
   type NightCount,
 } from "./lib/nightly";
+import { COVER_DEFS, COVER_IDS, coverTotals, hasCovers, type CoverId } from "./lib/covers";
+import CoverMenuEditor from "./CoverMenuEditor";
 
 const lb1 = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 1 });
 const big = "h-14 w-full rounded-xl border border-zinc-300 bg-white px-3 text-right text-2xl font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-emerald-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100";
@@ -34,6 +37,13 @@ const valid = (s: string) => {
 function rowToEntry(r: Row): CountEntry | null {
   if (r.mode === "pcs") return valid(r.pcs) && valid(r.avg) ? { state: r.state, pcs: num(r.pcs)!, avg: num(r.avg)! } : null;
   return valid(r.lbs) ? { state: r.state, typed: num(r.lbs)! } : null;
+}
+
+function coversFrom(c: NightCount | null): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!c?.covers) return out;
+  for (const id of COVER_IDS) if (c.covers[id] != null) out[id] = String(c.covers[id]);
+  return out;
 }
 
 function rowsFromCount(c: NightCount | null): Record<string, Row> {
@@ -60,14 +70,13 @@ export default function CountPage() {
   // Re-read the form whenever the date changes (an existing night loads for editing).
   const [formDate, setFormDate] = useState(date);
   const [rows, setRows] = useState<Record<string, Row>>(() => rowsFromCount(existing));
-  const [sales, setSales] = useState(existing ? String(existing.foodSales) : "");
-  const [guests, setGuests] = useState(existing ? String(existing.guests) : "");
+  const [covers, setCovers] = useState<Record<string, string>>(() => coversFrom(existing));
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (formDate !== date) {
     setFormDate(date);
     setRows(rowsFromCount(existing));
-    setSales(existing ? String(existing.foodSales) : "");
-    setGuests(existing ? String(existing.guests) : "");
+    setCovers(coversFrom(existing));
     setError(null);
   }
 
@@ -91,7 +100,9 @@ export default function CountPage() {
   const save = () => {
     const missing = lines.filter((l) => countedLb(l.id) === null).map((l) => l.label);
     if (missing.length) return setError(`Enter a count for ${missing.join(", ")}. Use 0 if there is none left.`);
-    if (!valid(sales) || !valid(guests) || Number(guests) <= 0) return setError("Enter tonight's food sales and guest count.");
+    const coverCounts = Object.fromEntries(COVER_IDS.map((id) => [id, valid(covers[id] ?? "") ? Math.round(num(covers[id])!) : 0])) as Record<CoverId, number>;
+    const totals = coverTotals(coverCounts, state.config.coverMenu, state.config.totalOz);
+    if (totals.headcount <= 0) return setError("Enter tonight's covers (rodizio, child, light plates…). Use 0 if a category had none.");
     const lbs: Record<string, number> = { ...(existing?.lbs ?? {}) };
     const entry: Record<string, CountEntry> = { ...(existing?.entry ?? {}) };
     const manual: Record<string, number> = { ...(existing?.manual ?? {}) };
@@ -101,7 +112,7 @@ export default function CountPage() {
       if (manualOf(l.id) > 0) manual[l.id] = manualOf(l.id);
       else delete manual[l.id];
     }
-    const night: NightCount = { date, lbs, manual, entry, foodSales: Math.round(Number(sales) * 100) / 100, guests: Math.round(Number(guests)) };
+    const night: NightCount = { date, lbs, manual, entry, foodSales: totals.sales, guests: Math.round(totals.meatGuests * 10) / 10, covers: coverCounts };
     const next: AppState = { ...state, nightly: { ...nightly, counts: sortCounts([...nightly.counts.filter((c) => c.date !== date), night]) } };
     persistNow(next);
     update(() => next);
@@ -128,7 +139,7 @@ export default function CountPage() {
       <main className="mx-auto max-w-2xl space-y-4 px-4 py-6 pb-28">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Tonight&apos;s steak count</h1>
-          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">Count what is left in the walk-in, add tonight&apos;s food sales and guests, and save. You get the daily steak cost, then week and month to date.</p>
+          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">Count what is left in the walk-in, enter tonight&apos;s covers, and save. Food sales and meat-equivalent guests are calculated from the mix. You get the daily steak cost, then week and month to date.</p>
         </div>
 
         {hasSample && (
@@ -217,18 +228,47 @@ export default function CountPage() {
         </ul>
 
         <div className={card}>
-          <h2 className="text-lg font-semibold">Tonight&apos;s sales</h2>
-          <div className="mt-3 grid grid-cols-2 gap-3">
-            <label className="text-sm">
-              <span className="mb-1 block text-zinc-600 dark:text-zinc-400">Food sales $</span>
-              <input inputMode="decimal" aria-label="Food sales" placeholder="e.g. 18,500" className={big} value={sales} onChange={(e) => setSales(e.target.value)} />
-            </label>
-            <label className="text-sm">
-              <span className="mb-1 block text-zinc-600 dark:text-zinc-400">Guests</span>
-              <input inputMode="numeric" aria-label="Guests" placeholder="e.g. 240" className={big} value={guests} onChange={(e) => setGuests(e.target.value)} />
-            </label>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <h2 className="text-lg font-semibold">Tonight&apos;s covers</h2>
+            <button type="button" className={btnSm} onClick={() => setSettingsOpen((o) => !o)} aria-expanded={settingsOpen}>{settingsOpen ? "Hide prices & usage" : "Edit prices & usage"}</button>
           </div>
-          <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">Rodizio and other food sales for the day, before tax and tips. Guests = rodizio covers.</p>
+          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Food sales = covers × price. Meat-equivalent guests (for expected usage, oz/guest and cost/guest) = covers × usage factor. Light lamb sales count; lamb usage is outside the steak count.</p>
+          {existing && !hasCovers(existing.covers) && (
+            <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">This night was saved as {existing.guests} guests and ${existing.foodSales.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} food sales. Enter tonight&apos;s covers to replace those totals.</p>
+          )}
+          {settingsOpen && (
+            <div className="mt-3 rounded-xl border border-zinc-200 p-3 dark:border-zinc-700">
+              <CoverMenuEditor compact config={config} onChange={(menu, rodizioPrice) => update((st) => ({ ...st, config: { ...st.config, coverMenu: menu, ...(rodizioPrice != null ? { rodizioPrice } : {}) } }))} />
+            </div>
+          )}
+          <ul className="mt-3 space-y-2" aria-label="Cover counts">
+            {COVER_DEFS.map((d) => {
+              const price = config.coverMenu[d.id].price;
+              const n = valid(covers[d.id] ?? "") ? Math.round(num(covers[d.id])!) : null;
+              const sale = n !== null ? n * price : null;
+              return (
+                <li key={d.id} className="grid grid-cols-[1fr_6.5rem_auto] items-center gap-2">
+                  <div>
+                    <div className="font-medium leading-tight">{d.label}</div>
+                    <div className="text-xs text-zinc-500 dark:text-zinc-400">${price.toFixed(2)} · {d.hint}</div>
+                  </div>
+                  <input inputMode="numeric" aria-label={`${d.label} covers`} placeholder="0" className={mid} value={covers[d.id] ?? ""} onChange={(e) => setCovers((c) => ({ ...c, [d.id]: e.target.value }))} />
+                  <span className="w-20 text-right text-sm tabular-nums text-zinc-600 dark:text-zinc-400">{sale === null ? "—" : "$" + sale.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                </li>
+              );
+            })}
+          </ul>
+          {(() => {
+            const coverCounts = Object.fromEntries(COVER_IDS.map((id) => [id, valid(covers[id] ?? "") ? Math.round(num(covers[id])!) : 0])) as Record<CoverId, number>;
+            const t = coverTotals(coverCounts, config.coverMenu, config.totalOz);
+            return (
+              <div className="mt-3 grid grid-cols-3 gap-2 border-t border-zinc-200 pt-3 text-center dark:border-zinc-700">
+                <div><div className="text-xs uppercase tracking-wide text-zinc-500">Food sales</div><div className="text-lg font-semibold tabular-nums">${t.sales.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div></div>
+                <div><div className="text-xs uppercase tracking-wide text-zinc-500">Covers</div><div className="text-lg font-semibold tabular-nums">{t.headcount.toLocaleString("en-US")}</div></div>
+                <div><div className="text-xs uppercase tracking-wide text-zinc-500">Meat-eq. guests</div><div className="text-lg font-semibold tabular-nums">{t.meatGuests.toLocaleString("en-US", { maximumFractionDigits: 1 })}</div></div>
+              </div>
+            );
+          })()}
         </div>
 
         <label className="flex items-start gap-3 rounded-2xl border border-zinc-200 bg-white p-4 text-sm dark:border-zinc-800 dark:bg-zinc-900">
@@ -247,7 +287,7 @@ export default function CountPage() {
             <ul className="mt-2 divide-y divide-zinc-100 text-sm dark:divide-zinc-800">
               {recent.map((c) => (
                 <li key={c.date} className="flex items-center justify-between gap-2 py-2">
-                  <span>{dayLabel(c.date)} <span className="text-zinc-500">· {c.guests} guests{c.sample ? " · sample" : ""}</span></span>
+                  <span>{dayLabel(c.date)} <span className="text-zinc-500">· {hasCovers(c.covers) ? `${nightSales(c, config).headcount} covers` : `${c.guests} guests`}{c.sample ? " · sample" : ""}</span></span>
                   <span className="flex gap-2">
                     <button className={btnSm} onClick={() => setDate(c.date)}>Edit</button>
                     <button className={btnSm} onClick={() => viewSummary(c.date)}>Summary</button>

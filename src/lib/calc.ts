@@ -1,5 +1,6 @@
 /** Pure calculations for the churrascaria meat cost guide. No React, no storage. */
 import { MEATS, RODIZIO_PRICE, DEFAULT_COOKED_OZ, defaultMix } from "./meats";
+import { defaultCoverMenu, sanitizeCoverMenu, type CoverMenu } from "./covers";
 
 export const OZ_PER_LB = 16;
 
@@ -30,6 +31,8 @@ export type Config = {
   flagPct: number;
   /** Warn when an invoice $/lb is at least this many percent above the previous price. */
   priceAlertPct: number;
+  /** Nightly cover (menu category) prices and usage factors. */
+  coverMenu: CoverMenu;
 };
 
 export type MonthInventory = Record<string, { begin: number; purchases: number; purchaseCost: number | null; end: number }>;
@@ -67,6 +70,7 @@ export function defaultConfig(): Config {
     parLb: Object.fromEntries(MEATS.map((m) => [m.id, null])),
     flagPct: 5,
     priceAlertPct: 5,
+    coverMenu: defaultCoverMenu(),
   };
 }
 
@@ -95,6 +99,7 @@ export function sanitizeConfig(raw: unknown): Config {
     ),
     flagPct: Math.max(0, num(r.flagPct, d.flagPct)),
     priceAlertPct: Math.max(0, num(r.priceAlertPct, d.priceAlertPct)),
+    coverMenu: sanitizeCoverMenu(r.coverMenu, Math.max(0, num(r.rodizioPrice, d.rodizioPrice))),
   };
 }
 
