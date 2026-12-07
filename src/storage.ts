@@ -6,6 +6,8 @@ import { latestPricesFromInvoices, sanitizeAliases, sanitizeInvoice, type Posted
 import { samplePostedInvoices } from "./lib/sample-invoice";
 import { emptyNightly, sanitizeNightly, type NightlyState } from "./lib/nightly";
 import { sampleNightly } from "./lib/sample-nightly";
+import { sanitizeRodizio, withoutSampleRodizio, type RodizioState } from "./lib/rodizio";
+import { sampleRodizio } from "./lib/sample-rodizio";
 
 const KEY = "churrasco-meat-cost-demo:v1";
 
@@ -17,6 +19,8 @@ export type AppState = {
   aliases: Record<string, string>;
   /** End-of-night steak counts. */
   nightly: NightlyState;
+  /** Shift weigh-backs, butcher yields, salad bar weeks and their settings. */
+  rodizio: RodizioState;
 };
 
 export const localToday = () => {
@@ -36,6 +40,7 @@ export const sampleState = (today = localToday()): AppState => {
     invoices: [...base, ...nights.invoices],
     aliases: {},
     nightly: { counts: nights.counts, includeRibs: false },
+    rodizio: sampleRodizio(today, config, nights.counts),
   };
 };
 
@@ -45,6 +50,7 @@ export const withoutSample = (s: AppState): AppState => ({
   invoices: s.invoices.filter((i) => !i.sample),
   defaultBudget: null,
   nightly: { ...s.nightly, counts: s.nightly.counts.filter((c) => !c.sample) },
+  rodizio: withoutSampleRodizio(s.rodizio),
 });
 
 const numOrNull = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : null);
@@ -72,7 +78,7 @@ export function loadState(): AppState {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return sampleState();
-    const p = JSON.parse(raw) as { config?: unknown; records?: unknown[]; defaultBudget?: Budget | null; invoices?: unknown; aliases?: unknown; nightly?: unknown };
+    const p = JSON.parse(raw) as { config?: unknown; records?: unknown[]; defaultBudget?: Budget | null; invoices?: unknown; aliases?: unknown; nightly?: unknown; rodizio?: unknown };
     const records = sortMonths((Array.isArray(p.records) ? p.records : []).map(sanitizeRecord).filter((r): r is MonthRecord => r !== null));
     const db = p.defaultBudget;
     const hadInvoicesKey = Object.prototype.hasOwnProperty.call(p, "invoices");
@@ -103,6 +109,12 @@ export function loadState(): AppState {
       nightly = { counts: seeded.counts, includeRibs: false };
       allInvoices = [...invoices.filter((i) => !i.id.startsWith("sample-nightly-")), ...seeded.invoices];
     }
+    // Older saved sessions have no floor data: a sample-only session gets the sample weigh-backs, yields and salad bar.
+    const rodizio = Object.prototype.hasOwnProperty.call(p, "rodizio")
+      ? sanitizeRodizio(p.rodizio)
+      : sampleOnly
+        ? sampleRodizio(localToday(), { ...config, prices }, nightly.counts)
+        : sanitizeRodizio(null);
     return {
       config: { ...config, prices },
       records,
@@ -110,6 +122,7 @@ export function loadState(): AppState {
       invoices: allInvoices,
       aliases: sanitizeAliases(p.aliases),
       nightly,
+      rodizio,
     };
   } catch {
     return sampleState();

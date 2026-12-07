@@ -9,7 +9,7 @@
  */
 import { RODIZIO_PRICE } from "./meats";
 
-export const COVER_IDS = ["rodizio", "child", "comp", "lightPicanha", "lightLamb"] as const;
+export const COVER_IDS = ["rodizio", "child", "comp", "halfPrice", "lightPicanha", "lightLamb"] as const;
 export type CoverId = (typeof COVER_IDS)[number];
 
 export type CoverKind = "mix" | "fixed";
@@ -23,6 +23,8 @@ export type CoverDef = {
   /** Fixed covers: served (cooked) ounces of one meat. */
   defaultCookedOz?: number;
   defaultPrice: number;
+  /** Salad bar (market table) weight: share of a full guest's salad bar cost. */
+  defaultSalad: number;
   /** Steak line the cooked ounces apply to; omitted when the meat is outside the steak count. */
   lineId?: string;
   /** When true, sales count but usage is not in the steak totals or meat-equivalent guests. */
@@ -34,14 +36,16 @@ export type CoverDef = {
 export const CHILD_RODIZIO_PRICE = Math.round((RODIZIO_PRICE / 2) * 100) / 100;
 
 export const COVER_DEFS: CoverDef[] = [
-  { id: "rodizio", label: "Rodizio", kind: "mix", defaultPrice: RODIZIO_PRICE, defaultFactor: 1, hint: "Full steak mix" },
-  { id: "child", label: "Child rodizio", kind: "mix", defaultPrice: CHILD_RODIZIO_PRICE, defaultFactor: 0.6, hint: "60% of the steak mix" },
-  { id: "comp", label: "Comp child", kind: "mix", defaultPrice: 0, defaultFactor: 0.3, hint: "No charge, 30% of the steak mix" },
-  { id: "lightPicanha", label: "Light picanha", kind: "fixed", defaultPrice: 46.95, defaultCookedOz: 9, lineId: "picanha", hint: "9 oz cooked picanha only (raw lb via picanha yield)" },
-  { id: "lightLamb", label: "Light lamb", kind: "fixed", defaultPrice: 45.95, defaultCookedOz: 9, outsideSteak: true, hint: "9 oz cooked lamb; sales count, usage is outside the steak count" },
+  { id: "rodizio", label: "Rodizio", kind: "mix", defaultPrice: RODIZIO_PRICE, defaultFactor: 1, defaultSalad: 1, hint: "Full steak mix" },
+  { id: "child", label: "Child rodizio", kind: "mix", defaultPrice: CHILD_RODIZIO_PRICE, defaultFactor: 0.6, defaultSalad: 0.5, hint: "60% of the steak mix" },
+  { id: "comp", label: "Comp child", kind: "mix", defaultPrice: 0, defaultFactor: 0.3, defaultSalad: 0.5, hint: "No charge, 30% of the steak mix" },
+  { id: "halfPrice", label: "Half-price rodizio", kind: "mix", defaultPrice: CHILD_RODIZIO_PRICE, defaultFactor: 1, defaultSalad: 1, hint: "Promo or birthday at half price; eats the full steak mix" },
+  { id: "lightPicanha", label: "Light picanha", kind: "fixed", defaultPrice: 46.95, defaultCookedOz: 9, defaultSalad: 1, lineId: "picanha", hint: "9 oz cooked picanha only (raw lb via picanha yield)" },
+  { id: "lightLamb", label: "Light lamb", kind: "fixed", defaultPrice: 45.95, defaultCookedOz: 9, defaultSalad: 1, outsideSteak: true, hint: "9 oz cooked lamb; sales count, usage is outside the steak count" },
 ];
 
-export type CoverSetting = { price: number; factor: number; cookedOz: number };
+/** `salad` is the salad bar weight (1 = a full guest), used for salad bar cost per guest. */
+export type CoverSetting = { price: number; factor: number; cookedOz: number; salad: number };
 export type CoverMenu = Record<CoverId, CoverSetting>;
 export type CoverCounts = Partial<Record<CoverId, number>>;
 
@@ -53,11 +57,12 @@ const num = (x: unknown, fallback: number, lo = 0, hi = 1e6) =>
 export function defaultCoverMenu(rodizioPrice = RODIZIO_PRICE): CoverMenu {
   const price = r2(Math.max(0, rodizioPrice));
   return {
-    rodizio: { price, factor: 1, cookedOz: 0 },
-    child: { price: r2(price / 2), factor: 0.6, cookedOz: 0 },
-    comp: { price: 0, factor: 0.3, cookedOz: 0 },
-    lightPicanha: { price: 46.95, factor: 0, cookedOz: 9 },
-    lightLamb: { price: 45.95, factor: 0, cookedOz: 9 },
+    rodizio: { price, factor: 1, cookedOz: 0, salad: 1 },
+    child: { price: r2(price / 2), factor: 0.6, cookedOz: 0, salad: 0.5 },
+    comp: { price: 0, factor: 0.3, cookedOz: 0, salad: 0.5 },
+    halfPrice: { price: r2(price / 2), factor: 1, cookedOz: 0, salad: 1 },
+    lightPicanha: { price: 46.95, factor: 0, cookedOz: 9, salad: 1 },
+    lightLamb: { price: 45.95, factor: 0, cookedOz: 9, salad: 1 },
   };
 }
 
@@ -72,6 +77,7 @@ export function sanitizeCoverMenu(raw: unknown, rodizioPrice = RODIZIO_PRICE): C
       price: r2(num(s.price, base.price, 0, 1e5)),
       factor: r4(num(s.factor, base.factor, 0, 5)),
       cookedOz: r2(num(s.cookedOz, base.cookedOz, 0, 40)),
+      salad: r4(num(s.salad, base.salad, 0, 5)),
     };
   }
   return out;
@@ -112,6 +118,8 @@ export type CoverTotals = {
   sales: number;
   headcount: number;
   meatGuests: number;
+  /** Salad bar guests: covers x salad bar weight. */
+  saladGuests: number;
   rows: CoverRow[];
 };
 
@@ -126,6 +134,7 @@ export function coverTotals(counts: CoverCounts | undefined, menu: CoverMenu, to
   let sales = 0;
   let headcount = 0;
   let meatGuests = 0;
+  let saladGuests = 0;
   const oz = totalOz > 0 ? totalOz : 16;
   for (const def of COVER_DEFS) {
     const s = menu[def.id];
@@ -139,6 +148,7 @@ export function coverTotals(counts: CoverCounts | undefined, menu: CoverMenu, to
     sales += sale;
     headcount += count;
     meatGuests += mg;
+    saladGuests += count * (s?.salad ?? def.defaultSalad);
     rows.push({
       id: def.id,
       label: def.label,
@@ -153,7 +163,7 @@ export function coverTotals(counts: CoverCounts | undefined, menu: CoverMenu, to
       hint: def.hint,
     });
   }
-  return { sales: r2(sales), headcount, meatGuests: r4(meatGuests), rows };
+  return { sales: r2(sales), headcount, meatGuests: r4(meatGuests), saladGuests: r4(saladGuests), rows };
 }
 
 export const hasCovers = (c: CoverCounts | undefined): boolean => !!c && COVER_IDS.some((id) => (c[id] ?? 0) > 0);

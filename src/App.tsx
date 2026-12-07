@@ -9,6 +9,13 @@ import InvoiceReceiving from "./InvoiceReceiving";
 import PriceAlerts from "./PriceAlerts";
 import NightlyCard from "./NightlyCard";
 import PrintSheet from "./PrintSheet";
+import WeighBack from "./WeighBack";
+import DaypartCost from "./DaypartCost";
+import ButcherYield from "./ButcherYield";
+import SaladBar from "./SaladBar";
+import PrepForecast from "./PrepForecast";
+import PosImport from "./PosImport";
+import Locations from "./Locations";
 import { usePersistentState, withoutSample } from "./storage";
 import { btn, btnSm } from "./ui";
 import { MEATS } from "./lib/meats";
@@ -28,6 +35,13 @@ const NAV = [
   ["history", "History"],
   ["budget", "Budget"],
   ["price-alerts", "Price alerts"],
+  ["weigh-back", "Shift weigh-back"],
+  ["daypart", "Cost by daypart"],
+  ["yield", "Butcher yield"],
+  ["salad-bar", "Salad bar"],
+  ["prep", "Prep forecast"],
+  ["pos", "POS import & export"],
+  ["locations", "Locations"],
 ] as const;
 
 export default function App() {
@@ -62,7 +76,7 @@ export default function App() {
           <section className="mb-8 sm:mb-10">
             <h1 className="max-w-3xl text-3xl font-bold tracking-tight sm:text-5xl">Know what your rodizio meat should cost, and what it did.</h1>
             <p className="mt-4 max-w-3xl text-base text-zinc-600 sm:text-lg dark:text-zinc-400">
-              An order guide and inventory tool for a Brazilian steakhouse, focused on the {MEATS.length} meats of the rodizio. Set what share of the meat each guest eats and how much in total, enter the month&apos;s guest count, and get expected pounds, cases, cost, cost per guest and meat cost % of rodizio revenue. Then count the walk-in, post a meat invoice to update purchases and prices, compare actual usage with expected, and track it against your budget month after month.
+              An order guide and inventory tool for a Brazilian steakhouse, focused on the {MEATS.length} meats of the rodizio. Set what share of the meat each guest eats and how much in total, enter the month&apos;s guest count, and get expected pounds, cases, cost, cost per guest and meat cost % of rodizio revenue. Then count the walk-in, post a meat invoice to update purchases and prices, compare actual usage with expected, and track it against your budget month after month. On the floor, weigh back what returns on the skewers each shift, see cost per guest by cut and daypart, track butcher yield by supplier, cost the salad bar on its own, and get tomorrow&apos;s thaw list.
             </p>
             <nav aria-label="Sections" className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-sm font-medium">
               {NAV.map(([id, label]) => (
@@ -106,6 +120,13 @@ export default function App() {
           <Inventory {...ctx} month={month} setMonth={setMonth} />
           <History {...ctx} openMonth={setMonth} />
           <BudgetSection {...ctx} month={month} setMonth={setMonth} />
+          <WeighBack {...ctx} />
+          <DaypartCost {...ctx} />
+          <ButcherYield {...ctx} />
+          <SaladBar {...ctx} />
+          <PrepForecast {...ctx} />
+          <PosImport {...ctx} />
+          <Locations {...ctx} />
         </main>
 
         <footer className="border-t border-zinc-200 py-5 text-center text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">

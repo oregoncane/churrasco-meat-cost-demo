@@ -40,7 +40,7 @@ describe("nightly count page", () => {
     expect(snap.foodSales).toBeCloseTo(sales, 2);
     expect(snap.guests).toBeCloseTo(meatGuests, 1);
     expect(snap.headcount).toBe(243);
-    expect(snap.covers?.map((c: { id: string }) => c.id)).toEqual(["rodizio", "child", "comp", "lightPicanha", "lightLamb"]);
+    expect(snap.covers?.map((c: { id: string }) => c.id)).toEqual(["rodizio", "child", "comp", "halfPrice", "lightPicanha", "lightLamb"]);
   });
 });
 
