@@ -347,14 +347,14 @@ describe("cover mix", () => {
   });
 
   it("a night with covers builds expected oz per meat-equivalent guest, and old nights without covers keep the previous math", () => {
-    const covers = { rodizio: 200, child: 20, comp: 5, lightPicanha: 10, lightLamb: 8 };
+    const covers = { rodizio: 200, child: 20, comp: 5, halfPrice: 0, lightPicanha: 10, lightLamb: 8 };
     const t = coverTotals(covers, cfg.coverMenu, cfg.totalOz);
     const withCovers = [count("2026-12-01", all(80)), { ...count("2026-12-02", all(50)), covers, foodSales: t.sales, guests: t.meatGuests }];
     const snap = buildNightSnapshot(withCovers, [], cfg, { date: "2026-12-02", includeRibs: false })!;
     expect(snap.guests).toBeCloseTo(t.meatGuests, 4);
     expect(snap.foodSales).toBeCloseTo(t.sales, 2);
     expect(snap.headcount).toBe(243);
-    expect(snap.covers).toHaveLength(5);
+    expect(snap.covers).toHaveLength(6);
     const pic = lineRows(snap).find((r) => r.id === "picanha")!;
     const expNight = expectedFromCovers("picanha", covers, cfg);
     expect(pic.expOz).toBeCloseTo(expNight.oz / t.meatGuests, 4);

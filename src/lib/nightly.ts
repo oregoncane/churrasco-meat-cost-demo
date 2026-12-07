@@ -131,7 +131,7 @@ export const lastCountBefore = (counts: NightCount[], date: string) => sortCount
 /** Sales, headcount and meat-equivalent guests for a night: from covers when present, else the stored totals. */
 export function nightSales(c: NightCount, cfg: Config) {
   if (hasCovers(c.covers)) return coverTotals(c.covers, cfg.coverMenu, cfg.totalOz);
-  return { sales: c.foodSales, headcount: c.guests, meatGuests: c.guests, rows: [] as CoverRow[] };
+  return { sales: c.foodSales, headcount: c.guests, meatGuests: c.guests, saladGuests: c.guests, rows: [] as CoverRow[] };
 }
 
 /**
