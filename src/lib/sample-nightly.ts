@@ -26,7 +26,7 @@ function mulberry32(seed: number) {
 /** Headcount by weekday (Mon first): about 1,230 a week, 5,300 a month, like the labor demo. */
 const HEADCOUNT = [120, 125, 135, 150, 225, 270, 205];
 /** Typical share of covers; a little noise is applied per night. */
-const COVER_SHARE: Record<CoverId, number> = { rodizio: 0.78, child: 0.10, comp: 0.03, lightPicanha: 0.06, lightLamb: 0.03 };
+const COVER_SHARE: Record<Exclude<CoverId, "halfPrice">, number> = { rodizio: 0.78, child: 0.10, comp: 0.03, lightPicanha: 0.06, lightLamb: 0.03 };
 /** Sample over/under-portioning: filet and picanha run a little hot. */
 const BIAS: Record<string, number> = { picanha: 1.05, filet: 1.09, ancho: 1.01, fraldinha: 1.0, sirloin: 0.985, beefribs: 1.0 };
 const DELIVERY_DAYS = [0, 2, 4];
@@ -41,14 +41,15 @@ const DESC: Record<string, string> = {
 const MEAT_FOR_LINE: Record<string, string> = { picanha: "picanha", filet: "filet", ancho: "ancho", fraldinha: "fraldinha", sirloin: "alcatra", beefribs: "beefribs" };
 
 function splitCovers(headcount: number, rnd: () => number): Record<CoverId, number> {
-  const ids = Object.keys(COVER_SHARE) as CoverId[];
+  const ids = Object.keys(COVER_SHARE) as Exclude<CoverId, "halfPrice">[];
   const raw = ids.map((id) => COVER_SHARE[id] * (1 + (rnd() - 0.5) * 0.2));
   const total = raw.reduce((a, b) => a + b, 0);
   const counts = raw.map((s) => Math.round((s / total) * headcount));
   // Fix rounding so the covers add up to the headcount; prefer adjusting rodizio.
   let diff = headcount - counts.reduce((a, b) => a + b, 0);
   counts[0] = Math.max(0, counts[0] + diff);
-  return Object.fromEntries(ids.map((id, i) => [id, counts[i]])) as Record<CoverId, number>;
+  // Half-price covers are not in the sample nights (they come in through the sample POS import).
+  return { ...(Object.fromEntries(ids.map((id, i) => [id, counts[i]])) as Record<Exclude<CoverId, "halfPrice">, number>), halfPrice: 0 };
 }
 
 /**

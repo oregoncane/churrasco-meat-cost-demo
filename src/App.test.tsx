@@ -94,4 +94,46 @@ describe("App", () => {
     const dec = saved.records.find((r: { month: string }) => r.month === "2026-12");
     expect(dec.inventory.picanha.purchases).toBeCloseTo(61.2, 1);
   });
+
+  it("shows the floor sections on sample data: weigh-back, dayparts, yield alert, salad bar, prep, POS and locations", () => {
+    render(<App />);
+    for (const t of ["8. Shift weigh-back", "9. Cost per guest by cut and daypart", "10. Butcher yield", "11. Salad bar cost center", "12. Prep and thaw forecast", "13. POS covers import", "14. Location comparison"]) expect(screen.getAllByText(new RegExp(t)).length).toBeGreaterThan(0);
+    expect(text(document.getElementById("yield")!)).toMatch(/Yield alert\..*Picanha/);
+    expect(text(document.getElementById("daypart")!)).toMatch(/Weekend dinner/);
+    expect(text(document.getElementById("locations")!)).toMatch(/This restaurant \(you\)/);
+  });
+
+  it("a weigh-back edit changes consumed cost per guest and is saved", () => {
+    render(<App />);
+    const wb = document.getElementById("weigh-back")!;
+    const before = text(within(wb).getByText("Cost per guest (consumed)").parentElement!);
+    fireEvent.change(within(wb).getByLabelText("Picanha returned cooked lb"), { target: { value: "0" } });
+    const after = text(within(wb).getByText("Cost per guest (consumed)").parentElement!);
+    expect(after).not.toBe(before);
+    const saved = JSON.parse(localStorage.getItem("churrasco-meat-cost-demo:v1")!);
+    const latest = saved.rodizio.shifts[saved.rodizio.shifts.length - 1];
+    expect(latest.returned.picanha).toBeUndefined();
+    expect(latest.pulled.picanha).toBeGreaterThan(0);
+  });
+
+  it("imports the sample POS export as covers for a new shift", () => {
+    render(<App />);
+    const pos = document.getElementById("pos")!;
+    fireEvent.click(within(pos).getByText("Load sample POS export"));
+    expect(text(pos)).toMatch(/Caipirinha/);
+    fireEvent.click(within(pos).getByText(/Import covers for 1 shift/));
+    const saved = JSON.parse(localStorage.getItem("churrasco-meat-cost-demo:v1")!);
+    const imported = saved.rodizio.shifts.find((s: { daypart: string; covers?: { halfPrice: number } }) => s.daypart === "lunch" && s.covers?.halfPrice === 4);
+    expect(imported).toBeTruthy();
+    expect(saved.rodizio.posAliases["caipirinha"]).toBeUndefined();
+  });
+
+  it("removing the sample data clears the floor data too", () => {
+    render(<App />);
+    fireEvent.click(screen.getByText("Start with my own data"));
+    const saved = JSON.parse(localStorage.getItem("churrasco-meat-cost-demo:v1")!);
+    expect(saved.rodizio.shifts).toHaveLength(0);
+    expect(saved.rodizio.yields).toHaveLength(0);
+    expect(text(document.getElementById("weigh-back")!)).toMatch(/No shifts yet/);
+  });
 });
